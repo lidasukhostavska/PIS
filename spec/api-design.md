@@ -60,7 +60,7 @@ The SRS requires alphabetical product-name sorting but does not specify locale/c
 | `listInventoryProducts` | GET | `/admin/products` | Admin | Bearer authentication | None | `ProductCollection` (complete inventory, including expired) | 200, 401, 403, 503 | REQ-F-025–REQ-F-026, REQ-F-041, REQ-NF-003, REQ-NF-009 |
 | `createProduct` | POST | `/admin/products` | Admin | Bearer authentication; required `Idempotency-Key` header | `ProductCreateRequest` | `Product` | 201, 400, 401, 403, 404, 409, 503 | REQ-F-001, REQ-F-005, REQ-F-009, REQ-F-011–REQ-F-017, REQ-F-029–REQ-F-031, REQ-F-041–REQ-F-042, REQ-NF-002, REQ-NF-004–REQ-NF-006, REQ-NF-010 |
 | `getInventoryProduct` | GET | `/admin/products/{productId}` | Admin | Bearer authentication; path `productId` UUID | None | `Product` | 200, 401, 403, 404, 503 | REQ-F-002, REQ-F-025, REQ-F-040–REQ-F-042, REQ-NF-003, REQ-NF-009–REQ-NF-010 |
-| `updateProduct` | PUT | `/admin/products/{productId}` | Admin | Bearer authentication; path `productId` UUID | `ProductUpdateRequest`, including expected `version` | `Product` | 200, 400, 401, 403, 404, 409, 503 | REQ-F-002, REQ-F-005, REQ-F-009–REQ-F-017, REQ-F-029–REQ-F-031, REQ-F-035–REQ-F-037, REQ-F-040–REQ-F-042, REQ-NF-002–REQ-NF-007, REQ-NF-010 |
+| `updateProduct` | PUT | `/admin/products/{productId}` | Admin | Bearer authentication; path `productId` UUID; required `Idempotency-Key` header | `ProductUpdateRequest`, including expected `version` | `Product` | 200, 400, 401, 403, 404, 409, 503 | REQ-F-002, REQ-F-005, REQ-F-009–REQ-F-017, REQ-F-029–REQ-F-031, REQ-F-035–REQ-F-037, REQ-F-040–REQ-F-042, REQ-NF-002–REQ-NF-007, REQ-NF-010 |
 | `deleteProduct` | DELETE | `/admin/products/{productId}` | Admin | Bearer authentication; path `productId` UUID | None | None | 204, 401, 403, 404, 503 | REQ-F-003–REQ-F-004, REQ-F-035, REQ-F-041, REQ-NF-006–REQ-NF-007, REQ-NF-009 |
 | `listAdminCategories` | GET | `/admin/categories` | Admin | Bearer authentication | None | `CategoryCollection` | 200, 401, 403, 503 | REQ-F-025, REQ-F-032–REQ-F-034, REQ-F-041, REQ-NF-009 |
 | `createCategory` | POST | `/admin/categories` | Admin | Bearer authentication; required `Idempotency-Key` header | `CategoryCreateRequest` | `Category` | 201, 400, 401, 403, 409, 503 | REQ-F-032–REQ-F-033, REQ-F-041, REQ-NF-005–REQ-NF-006, REQ-NF-009 |
@@ -146,3 +146,52 @@ All non-2xx responses use `application/json` and the `ApiError` schema. The mode
 - Authentication boundary: `SPEC-005`, `FEATURE-005`, `TEST-005`, `VERIFICATION-003`.
 - Persistence and optimistic locking: `SPEC-006`, `FEATURE-006`, `TEST-006`, `VERIFICATION-003`.
 - API contract review should pass the SRS baseline gate `GATE-001` before implementation. No server implementation is included in this design deliverable.
+
+## Section 8: Positive Verification Scenarios
+
+1. **Guest catalog listing** — `listCatalogProducts` returns a page of at most 20 eligible products in the default or requested sort order; expired products do not appear (REQ-F-018–REQ-F-019, REQ-F-038–REQ-F-039).
+2. **Catalog search and filters** — `listCatalogProducts` accepts a trimmed, case-insensitive name substring plus Category and Stock Status filters; expired products remain excluded (REQ-F-020–REQ-F-024).
+3. **Filtered empty state** — A Category or Stock Status filter with zero matches returns no items and `emptyState.message` equal to `No products match the selected filters.`, with `clearFiltersAvailable: true` (REQ-F-028).
+4. **Category creation** — `createCategory` accepts a valid unique trimmed name and returns the persisted Category; `listAdminCategories` shows it (REQ-F-032–REQ-F-033).
+5. **Product creation and computed fields** — `createProduct` with quantity 12 and no expiration date returns `stockStatus: Available`, `expired: false`, a new `version`, and ISO 8601 `lastModified` (REQ-F-001, REQ-F-006–REQ-F-009, REQ-F-011–REQ-F-012, REQ-F-042, REQ-NF-010).
+6. **Optimistic-lock product update** — `getInventoryProduct` returns the current version; `updateProduct` with that version persists the change, increments the version, and returns the recomputed Stock Status and updated `lastModified` (REQ-F-002, REQ-F-009, REQ-F-040, REQ-F-042).
+7. **Permanent deletion** — `deleteProduct` returns 204; subsequent Admin inventory and Guest catalog reads do not include the deleted product (REQ-F-003–REQ-F-004).
+8. **Stock-status threshold boundaries** — Admin product writes with `quantityInStock` values 0, 1, 10, and 11 return `stockStatus` values `Out of Stock`, `Running Low`, `Running Low`, and `Available`, respectively (REQ-F-006–REQ-F-008).
+9. **Expiration midnight boundary** — With the configured system timezone, an Admin product read reports `expired: false` throughout its `expirationDate`, then `expired: true` at 00:00 the following day. The transition does not change `stockStatus`; from that instant the product is absent from Guest catalog results, including search and filtered results (REQ-F-013–REQ-F-015, REQ-F-019–REQ-F-021).
+10. **Multi-page catalog navigation** — With 21 eligible products and `pageSize=20`, `listCatalogProducts` returns 20 items on page 1 and 1 on page 2. Page navigation retains the active filters and sort and uses the same `snapshotToken`; equal primary sort values retain a deterministic `productId` tie-break order across pages (REQ-F-038–REQ-F-039, REQ-NF-008).
+11. **Idempotency replay** — Repeating `createProduct` or `createCategory` with the same `Idempotency-Key` and identical request body returns the original result and creates no duplicate resource (REQ-NF-006).
+12. **Accepted price and cleared expiration date** — `createProduct` or `updateProduct` with price `0.01` is accepted when the remaining fields are valid. An `updateProduct` request with `expirationDate: null` succeeds and returns `expired: false` (REQ-F-012, REQ-F-030–REQ-F-031).
+
+## Section 9: Negative Verification Scenarios
+
+1. **Unauthorized Admin operations** — Missing/invalid credentials receive 401; authenticated non-Admin credentials receive 403 on protected operations, with no protected data disclosure or mutation (REQ-F-041, REQ-NF-009).
+2. **Invalid catalog query** — Invalid page/page-size values or an unsupported sort value return 400 (REQ-F-038–REQ-F-039).
+3. **Invalid product fields and boundary values** — Product create/update requests with price `0.00` or `2.555`, or expiration date `2026-02-30`, return 400 and are not persisted; the impossible calendar date is rejected rather than normalized (REQ-F-030–REQ-F-031, REQ-NF-005). Invalid name or negative quantity also returns 400 (REQ-F-005, REQ-F-029, REQ-NF-004).
+4. **Missing Idempotency-Key** — A create/update request whose OpenAPI operation requires `Idempotency-Key` but omits it returns 400 and does not apply the write (REQ-NF-006).
+5. **Stale product version** — `updateProduct` with an outdated version returns 409 `VERSION_CONFLICT` and does not overwrite the current product (REQ-F-040, REQ-NF-007).
+6. **Missing or deleted product** — Updating or deleting a product already removed by another session returns 404 `PRODUCT_NOT_FOUND` with the defined actionable message (REQ-F-035).
+7. **Duplicate category name** — `createCategory` with a case-insensitive duplicate returns 409 `CATEGORY_NAME_EXISTS` and creates no duplicate (REQ-F-033).
+8. **Category in use** — `deleteCategory` for a category assigned to active products returns 409 `CATEGORY_IN_USE` with `affectedProductCount`; category and products remain unchanged (REQ-F-034).
+9. **Persistence unavailable** — An inventory write that cannot commit returns 503 `PERSISTENCE_UNAVAILABLE`, reports that it was not saved, and leaves persisted state unchanged (REQ-F-036, REQ-NF-006).
+10. **Idempotency key reused with a different body** — Reusing a create request's `Idempotency-Key` with a different body returns 409 `IDEMPOTENCY_KEY_REUSE`; the original resource remains unchanged and no second resource is created (REQ-NF-006).
+11. **Non-existent category reference** — An otherwise valid `createProduct` or `updateProduct` request with a `categoryId` that does not identify an existing category returns 404 `RESOURCE_NOT_FOUND`; the create is not persisted and the existing product remains unchanged (REQ-F-032).
+
+## Section 10: API-GATE Decision Record
+
+**Decision:** `GO`
+**Scope:** REST contract documentation and mock verification only; this is not approval of a server implementation.
+
+| # | Gate criterion | Evidence / result | Status |
+|---:|---|---|---|
+| 1 | OpenAPI 3.0.3 document parses and passes structural validation. | `openapi-spec-validator spec/openapi.yaml` passed. | PASS |
+| 2 | Redocly CLI lint reports zero errors and zero warnings. | `redocly lint spec/openapi.yaml` passed with no errors or warnings. | PASS |
+| 3 | Prism mock server is verified at `http://127.0.0.1:4010`. | Confirmed Prism CLI process; `GET /catalog/products` and `GET /catalog/categories` each returned HTTP 200. | PASS |
+| 4 | Every OpenAPI operation has an `operationId` and explicit requirement references. | Ten operations are defined; IDs and REQ references appear in the Section 4 operation table. | PASS |
+| 5 | Requirement traceability includes every SRS functional and non-functional requirement. | The SRS Initial Traceability Matrix maps REQ-F-001–REQ-F-042 and REQ-NF-001–REQ-NF-010 to API operations, marking REQ-F-027 as an exclusion constraint. | PASS |
+| 6 | Product and Category schemas represent SRS field constraints. | Name, price, quantity, category, expiration-date, and category-name rules are specified in the schemas and design. | PASS |
+| 7 | Computed and concurrency metadata are represented consistently. | `stockStatus`, `expired`, `version`, and ISO 8601 `lastModified` are defined in the Product response contract. | PASS |
+| 8 | Required error outcomes are represented without internal-detail leakage. | Validation, authorization, missing-resource, version conflict, category-in-use, and persistence errors use `ApiError`; `affectedProductCount` is defined for category conflicts. | PASS |
+| 9 | Guest and Admin access boundaries are explicit. | Guest catalog operations are public; every `/admin` operation requires Admin bearer authorization. | PASS |
+| 10 | REQ-F-027 exclusions are respected. | No operation is defined for carts, checkout, payments, suppliers, registration, or multiple inventory locations. | PASS |
+
+**Final status: `GO`** — the documented API contract meets the listed gate criteria for the contract/mock stage. Server implementation and later SDD gates remain subject to their own review and verification.

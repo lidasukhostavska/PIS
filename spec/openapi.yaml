@@ -2,6 +2,9 @@ openapi: 3.0.3
 info:
   title: Store Inventory and Public Catalog API
   version: 1.0.0
+  license:
+    name: MIT
+    url: https://opensource.org/license/mit
   description: >
     REST contract for Guest catalog reads and authenticated Admin inventory
     and category management. Excludes shopping carts, checkout, payments,
@@ -22,6 +25,7 @@ paths:
       tags: [Catalog]
       operationId: listCatalogProducts
       summary: List eligible public catalog products
+      security: []
       description: >
         Excludes expired products before filtering, sorting, and pagination.
         Default sort is Product Name ascending. A filtered zero-result response
@@ -72,6 +76,7 @@ paths:
       tags: [Categories]
       operationId: listCatalogCategories
       summary: List category choices for catalog filtering
+      security: []
       description: >
         Public read; returns category identifiers and names only.
         Requirements: REQ-F-018, REQ-F-022, REQ-F-028.
@@ -82,6 +87,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CategoryCollection'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /admin/products:
