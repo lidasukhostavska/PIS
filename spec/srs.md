@@ -498,55 +498,55 @@ Scenario: Product modification timestamp reflects successful updates only
 
 | Requirement ID | Acceptance Criteria / Description | BDD Scenario | Ticket ID | Test ID | Code Ref |
 |---|---|---|---|---|---|
-| REQ-F-001 | Admin can create a product with required product data and optional Expiration Date. | N/A |  |  |  |
-| REQ-F-002 | Admin can update an existing product. | N/A |  |  |  |
-| REQ-F-003 | Admin can permanently delete a product. | N/A |  |  |  |
-| REQ-F-004 | Deleted products are absent from inventory and catalog views. | N/A |  |  |  |
-| REQ-F-005 | Negative quantities are rejected and not persisted. | Admin attempts to enter a negative quantity |  |  |  |
-| REQ-F-006 | Quantity `0` produces `Out of Stock`. | N/A |  |  |  |
-| REQ-F-007 | Quantity `1-10` produces `Running Low`. | Product changes from Available to Running Low |  |  |  |
-| REQ-F-008 | Quantity `11+` produces `Available`. | N/A |  |  |  |
-| REQ-F-009 | Stock Status recalculates immediately after quantity changes. | Product changes from Available to Running Low |  |  |  |
-| REQ-F-010 | Expired Flag does not replace Stock Status. | Product expiration date passes |  |  |  |
-| REQ-F-011 | Expiration Date may be empty. | Product has no Expiration Date |  |  |  |
-| REQ-F-012 | Products without an Expiration Date are not flagged as expired. | Product has no Expiration Date |  |  |  |
-| REQ-F-013 | Product remains valid throughout its Expiration Date. | Product expiration date passes |  |  |  |
-| REQ-F-014 | Expired Flag is set at 00:00 on the day after Expiration Date. | Product expiration date passes |  |  |  |
-| REQ-F-015 | Expired Flag is independent of Stock Status. | Product expiration date passes |  |  |  |
-| REQ-F-016 | Admin inventory displays expired products with an `Expired` warning. | Product expiration date passes |  |  |  |
-| REQ-F-017 | Expiration state is reevaluated as the calendar date changes. | Product expiration date passes |  |  |  |
-| REQ-F-018 | Guests can view the Public Catalog. | N/A |  |  |  |
-| REQ-F-019 | Public Catalog excludes expired products. | Product expiration date passes |  |  |  |
-| REQ-F-020 | Expired products are absent from Guest search results. | Guest filters the catalog after a product expires |  |  |  |
-| REQ-F-021 | Expired products are absent from Guest filter results. | Guest filters the catalog after a product expires |  |  |  |
-| REQ-F-022 | Guests can filter products by Category. | N/A |  |  |  |
-| REQ-F-023 | Guests can filter products by Stock Status. | N/A |  |  |  |
-| REQ-F-024 | Catalog filtering cannot expose expired products. | Guest filters the catalog after a product expires |  |  |  |
-| REQ-F-025 | Admin can manage and view the complete inventory, including expired products. | Product expiration date passes |  |  |  |
-| REQ-F-026 | Guests can view/filter products but cannot modify inventory. | N/A |  |  |  |
-| REQ-F-027 | Shopping cart, checkout, payment, supplier management, registration, and multi-location inventory are excluded. | N/A |  |  |  |
-| REQ-F-028 | Empty filtered results show the defined message, preserve filters, and offer `Clear filters`. | Guest receives an empty filter state |  |  |  |
-| REQ-F-029 | Product Name is trimmed, 1-100 characters, and limited to the defined symbols. | Invalid product fields are rejected |  |  |  |
-| REQ-F-030 | Price is finite, strictly greater than zero, and has at most two decimal places. | Invalid product fields are rejected |  |  |  |
-| REQ-F-031 | Expiration Date is empty or a valid `YYYY-MM-DD` calendar date. | Invalid product fields are rejected |  |  |  |
-| REQ-F-032 | Admin-managed categories can be created and selected during product management. | N/A |  |  |  |
-| REQ-F-033 | Category names are valid, trimmed, and case-insensitively unique. | N/A |  |  |  |
-| REQ-F-034 | Categories assigned to active products cannot be deleted. | Category deletion is blocked by active products |  |  |  |
-| REQ-F-035 | Updates/deletions of missing products are rejected with an actionable message. | Admin uses a stale product record |  |  |  |
-| REQ-F-036 | Database/network failures do not save inventory changes and report failure. | Inventory update cannot be persisted |  |  |  |
-| REQ-F-037 | Inventory updates are atomic and cannot partially apply. | Inventory update cannot be persisted |  |  |  |
-| REQ-F-038 | Guest catalog uses 20-item pages with navigable page controls. | Guest navigates a paginated catalog |  |  |  |
-| REQ-F-039 | Guests can select the defined sort orders with stable tie-breaking. | Guest sorts filtered results |  |  |  |
-| REQ-F-040 | Stale same-product updates are rejected using optimistic locking. | Concurrent stock updates produce a conflict |  |  |  |
-| REQ-F-041 | Admin inventory UI and APIs require authenticated Admin authorization. | Guest is denied Admin inventory access |  |  |  |
-| REQ-F-042 | Successful product changes store system-generated Last Modified metadata. | Last Modified changes only after success |  |  |  |
-| REQ-NF-001 | Public Catalog and filter responses complete within 2 seconds under normal conditions. | N/A |  |  |  |
-| REQ-NF-002 | Quantity and Stock Status are persisted as one consistent update. | Product changes from Available to Running Low |  |  |  |
-| REQ-NF-003 | Confirmed product changes survive refresh or reconnection. | N/A |  |  |  |
-| REQ-NF-004 | Invalid quantities and invalid product updates are never persisted. | Admin attempts to enter a negative quantity |  |  |  |
-| REQ-NF-005 | Validation constraints are enforced consistently at UI and persistence boundaries. | Invalid product fields are rejected |  |  |  |
-| REQ-NF-006 | Failures are transparent, actionable, and preserve the last persisted state. | Inventory update cannot be persisted |  |  |  |
-| REQ-NF-007 | Concurrent operations are deterministic and preserve data integrity. | Admin uses a stale product record |  |  |  |
-| REQ-NF-008 | Catalog page, sort, and filtered-page requests meet the 2-second target and remain stable. | Guest navigates a paginated catalog |  |  |  |
-| REQ-NF-009 | Admin authorization is enforced at protected UI and API boundaries without data disclosure. | Guest is denied Admin inventory access |  |  |  |
-| REQ-NF-010 | Last Modified metadata is server-generated and transactionally consistent. | Last Modified changes only after success |  |  |  |
+| REQ-F-001 | Admin can create a product with required product data and optional Expiration Date. | N/A | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-002 | Admin can update an existing product. | N/A | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-003 | Admin can permanently delete a product. | N/A | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-004 | Deleted products are absent from inventory and catalog views. | N/A | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-005 | Negative quantities are rejected and not persisted. | Admin attempts to enter a negative quantity | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-006 | Quantity `0` produces `Out of Stock`. | N/A | SPEC-002, FEATURE-002, VERIFICATION-001 | TEST-002 |  |
+| REQ-F-007 | Quantity `1-10` produces `Running Low`. | Product changes from Available to Running Low | SPEC-002, FEATURE-002, VERIFICATION-001 | TEST-002 |  |
+| REQ-F-008 | Quantity `11+` produces `Available`. | N/A | SPEC-002, FEATURE-002, VERIFICATION-001 | TEST-002 |  |
+| REQ-F-009 | Stock Status recalculates immediately after quantity changes. | Product changes from Available to Running Low | SPEC-002, FEATURE-002, VERIFICATION-001 | TEST-002 |  |
+| REQ-F-010 | Expired Flag does not replace Stock Status. | Product expiration date passes | SPEC-002, FEATURE-002, VERIFICATION-001 | TEST-002 |  |
+| REQ-F-011 | Expiration Date may be empty. | Product has no Expiration Date | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-012 | Products without an Expiration Date are not flagged as expired. | Product has no Expiration Date | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-013 | Product remains valid throughout its Expiration Date. | Product expiration date passes | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-014 | Expired Flag is set at 00:00 on the day after Expiration Date. | Product expiration date passes | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-015 | Expired Flag is independent of Stock Status. | Product expiration date passes | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-016 | Admin inventory displays expired products with an `Expired` warning. | Product expiration date passes | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-017 | Expiration state is reevaluated as the calendar date changes. | Product expiration date passes | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-018 | Guests can view the Public Catalog. | N/A | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-F-019 | Public Catalog excludes expired products. | Product expiration date passes | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-F-020 | Expired products are absent from Guest search results. | Guest filters the catalog after a product expires | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-F-021 | Expired products are absent from Guest filter results. | Guest filters the catalog after a product expires | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-F-022 | Guests can filter products by Category. | N/A | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-F-023 | Guests can filter products by Stock Status. | N/A | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-F-024 | Catalog filtering cannot expose expired products. | Guest filters the catalog after a product expires | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-F-025 | Admin can manage and view the complete inventory, including expired products. | Product expiration date passes | SPEC-005, FEATURE-005, VERIFICATION-003 | TEST-005 |  |
+| REQ-F-026 | Guests can view/filter products but cannot modify inventory. | N/A | SPEC-005, FEATURE-005, VERIFICATION-003 | TEST-005 |  |
+| REQ-F-027 | Shopping cart, checkout, payment, supplier management, registration, and multi-location inventory are excluded. | N/A | SPEC-005, FEATURE-005, VERIFICATION-003 | TEST-005 |  |
+| REQ-F-028 | Empty filtered results show the defined message, preserve filters, and offer `Clear filters`. | Guest receives an empty filter state | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-F-029 | Product Name is trimmed, 1-100 characters, and limited to the defined symbols. | Invalid product fields are rejected | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-030 | Price is finite, strictly greater than zero, and has at most two decimal places. | Invalid product fields are rejected | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-031 | Expiration Date is empty or a valid `YYYY-MM-DD` calendar date. | Invalid product fields are rejected | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-F-032 | Admin-managed categories can be created and selected during product management. | N/A | SPEC-003, FEATURE-003 | TEST-003 |  |
+| REQ-F-033 | Category names are valid, trimmed, and case-insensitively unique. | N/A | SPEC-003, FEATURE-003 | TEST-003 |  |
+| REQ-F-034 | Categories assigned to active products cannot be deleted. | Category deletion is blocked by active products | SPEC-003, FEATURE-003 | TEST-003 |  |
+| REQ-F-035 | Updates/deletions of missing products are rejected with an actionable message. | Admin uses a stale product record | SPEC-006, FEATURE-006, VERIFICATION-003 | TEST-006 |  |
+| REQ-F-036 | Database/network failures do not save inventory changes and report failure. | Inventory update cannot be persisted | SPEC-006, FEATURE-006, VERIFICATION-003 | TEST-006 |  |
+| REQ-F-037 | Inventory updates are atomic and cannot partially apply. | Inventory update cannot be persisted | SPEC-006, FEATURE-006, VERIFICATION-003 | TEST-006 |  |
+| REQ-F-038 | Guest catalog uses 20-item pages with navigable page controls. | Guest navigates a paginated catalog | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-F-039 | Guests can select the defined sort orders with stable tie-breaking. | Guest sorts filtered results | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-F-040 | Stale same-product updates are rejected using optimistic locking. | Concurrent stock updates produce a conflict | SPEC-006, FEATURE-006, VERIFICATION-003 | TEST-006 |  |
+| REQ-F-041 | Admin inventory UI and APIs require authenticated Admin authorization. | Guest is denied Admin inventory access | SPEC-005, FEATURE-005, VERIFICATION-003 | TEST-005 |  |
+| REQ-F-042 | Successful product changes store system-generated Last Modified metadata. | Last Modified changes only after success | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-NF-001 | Public Catalog and filter responses complete within 2 seconds under normal conditions. | N/A | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-NF-002 | Quantity and Stock Status are persisted as one consistent update. | Product changes from Available to Running Low | SPEC-001, SPEC-002, FEATURE-002, VERIFICATION-001 | TEST-002 |  |
+| REQ-NF-003 | Confirmed product changes survive refresh or reconnection. | N/A | SPEC-006, FEATURE-006, VERIFICATION-003 | TEST-006 |  |
+| REQ-NF-004 | Invalid quantities and invalid product updates are never persisted. | Admin attempts to enter a negative quantity | SPEC-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-NF-005 | Validation constraints are enforced consistently at UI and persistence boundaries. | Invalid product fields are rejected | SPEC-001, VERIFICATION-001 | TEST-001 |  |
+| REQ-NF-006 | Failures are transparent, actionable, and preserve the last persisted state. | Inventory update cannot be persisted | SPEC-006, FEATURE-006, VERIFICATION-003 | TEST-006 |  |
+| REQ-NF-007 | Concurrent operations are deterministic and preserve data integrity. | Admin uses a stale product record | SPEC-003, SPEC-006, FEATURE-003, FEATURE-006, VERIFICATION-003 | TEST-003, TEST-006 |  |
+| REQ-NF-008 | Catalog page, sort, and filtered-page requests meet the 2-second target and remain stable. | Guest navigates a paginated catalog | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  |
+| REQ-NF-009 | Admin authorization is enforced at protected UI and API boundaries without data disclosure. | Guest is denied Admin inventory access | SPEC-005, FEATURE-005, VERIFICATION-003 | TEST-005 |  |
+| REQ-NF-010 | Last Modified metadata is server-generated and transactionally consistent. | Last Modified changes only after success | SPEC-001, VERIFICATION-001 | TEST-001 |  |
