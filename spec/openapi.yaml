@@ -1,0 +1,940 @@
+openapi: 3.0.3
+info:
+  title: Store Inventory and Public Catalog API
+  version: 1.0.0
+  description: >
+    REST contract for Guest catalog reads and authenticated Admin inventory
+    and category management. Excludes shopping carts, checkout, payments,
+    supplier management, user registration, and multi-location inventory.
+servers:
+  - url: https://api.example.invalid
+    description: Deployment placeholder; replace with the approved deployment URL.
+tags:
+  - name: Catalog
+    description: Public catalog reads for Guests.
+  - name: Inventory
+    description: Admin-only product inventory operations.
+  - name: Categories
+    description: Public category choices and Admin category management.
+paths:
+  /catalog/products:
+    get:
+      tags: [Catalog]
+      operationId: listCatalogProducts
+      summary: List eligible public catalog products
+      description: >
+        Excludes expired products before filtering, sorting, and pagination.
+        Default sort is Product Name ascending. A filtered zero-result response
+        carries the defined empty-state message. The optional search term is
+        trimmed and matched as a case-insensitive substring against product
+        names after expired products are excluded.
+        Requirements: REQ-F-018–REQ-F-019, REQ-F-020, REQ-F-021–REQ-F-024,
+        REQ-F-028, REQ-F-038–REQ-F-039, REQ-NF-001, REQ-NF-008.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/CategoryIdFilter'
+        - $ref: '#/components/parameters/StockStatusFilter'
+        - $ref: '#/components/parameters/CatalogSort'
+        - $ref: '#/components/parameters/CatalogSearch'
+        - $ref: '#/components/parameters/CatalogSnapshotToken'
+      responses:
+        '200':
+          description: Catalog page. No expired products are included.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogPage'
+              examples:
+                filteredEmpty:
+                  summary: Filtered request with no matches
+                  value:
+                    items: []
+                    page: 1
+                    pageSize: 20
+                    totalItems: 0
+                    totalPages: 0
+                    snapshotToken: eyJzbmFwc2hvdCI6ImNhdGFsb2ctMTIzIn0
+                    appliedFilters:
+                      categoryId: 7ed6473e-6756-4e42-8640-2f705811527b
+                      stockStatus: Available
+                      sort: nameAsc
+                      search: bread
+                    emptyState:
+                      message: No products match the selected filters.
+                      clearFiltersAvailable: true
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /catalog/categories:
+    get:
+      tags: [Categories]
+      operationId: listCatalogCategories
+      summary: List category choices for catalog filtering
+      description: >
+        Public read; returns category identifiers and names only.
+        Requirements: REQ-F-018, REQ-F-022, REQ-F-028.
+      responses:
+        '200':
+          description: Category collection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryCollection'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /admin/products:
+    get:
+      tags: [Inventory]
+      operationId: listInventoryProducts
+      summary: List the complete Admin inventory
+      description: >
+        Includes expired products and their computed expiration state.
+        Requirements: REQ-F-025–REQ-F-026, REQ-F-041, REQ-NF-003, REQ-NF-009.
+      security:
+        - AdminBearer: []
+      responses:
+        '200':
+          description: Complete inventory.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductCollection'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      tags: [Inventory]
+      operationId: createProduct
+      summary: Create a product
+      description: >
+        Requires an existing category. The service validates and trims name,
+        calculates stockStatus and expired, and commits before returning success.
+        Requirements: REQ-F-001, REQ-F-005, REQ-F-009, REQ-F-011–REQ-F-017,
+        REQ-F-029–REQ-F-031, REQ-F-041–REQ-F-042, REQ-NF-002, REQ-NF-004–REQ-NF-006,
+        REQ-NF-010.
+      security:
+        - AdminBearer: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductCreateRequest'
+            example:
+              name: Fresh Milk
+              price: 2.5
+              quantityInStock: 12
+              categoryId: 7ed6473e-6756-4e42-8640-2f705811527b
+              expirationDate: '2026-12-10'
+      responses:
+        '201':
+          description: Product created and persisted.
+          headers:
+            Location:
+              description: URI of the created product.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '409':
+          $ref: '#/components/responses/IdempotencyKeyReuse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /admin/products/{productId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      tags: [Inventory]
+      operationId: getInventoryProduct
+      summary: Get an inventory product
+      description: >
+        Returns the current Admin product representation and optimistic-lock
+        version. Requirements: REQ-F-002, REQ-F-025, REQ-F-040–REQ-F-042,
+        REQ-NF-003, REQ-NF-009–REQ-NF-010.
+      security:
+        - AdminBearer: []
+      responses:
+        '200':
+          description: Product including computed and concurrency metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    put:
+      tags: [Inventory]
+      operationId: updateProduct
+      summary: Replace a product using optimistic locking
+      description: >
+        The request version must equal the version last read. A stale version
+        returns VERSION_CONFLICT and changes no product field. On success all
+        fields and calculated values commit atomically and version increments.
+        Requirements: REQ-F-002, REQ-F-005, REQ-F-009–REQ-F-017,
+        REQ-F-029–REQ-F-031, REQ-F-035–REQ-F-037, REQ-F-040–REQ-F-042,
+        REQ-NF-002–REQ-NF-007, REQ-NF-010.
+      security:
+        - AdminBearer: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUpdateRequest'
+            example:
+              name: Fresh Milk
+              price: 2.75
+              quantityInStock: 15
+              categoryId: 7ed6473e-6756-4e42-8640-2f705811527b
+              expirationDate: '2026-12-10'
+              version: 3
+      responses:
+        '200':
+          description: Product updated and persisted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      tags: [Inventory]
+      operationId: deleteProduct
+      summary: Permanently delete a product
+      description: >
+        Permanently removes the product; a product already deleted by another
+        session returns PRODUCT_NOT_FOUND. Requirements: REQ-F-003–REQ-F-004,
+        REQ-F-035, REQ-F-041, REQ-NF-006–REQ-NF-007, REQ-NF-009.
+      security:
+        - AdminBearer: []
+      responses:
+        '204':
+          description: Product permanently deleted.
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/ProductNotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /admin/categories:
+    get:
+      tags: [Categories]
+      operationId: listAdminCategories
+      summary: List categories for inventory management
+      description: >
+        Returns the Admin-managed category collection.
+        Requirements: REQ-F-025, REQ-F-032–REQ-F-034, REQ-F-041, REQ-NF-009.
+      security:
+        - AdminBearer: []
+      responses:
+        '200':
+          description: Category collection.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryCollection'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    post:
+      tags: [Categories]
+      operationId: createCategory
+      summary: Create a category
+      description: >
+        Name uniqueness is case-insensitive after trimming.
+        Requirements: REQ-F-032–REQ-F-033, REQ-F-041, REQ-NF-005–REQ-NF-006,
+        REQ-NF-009.
+      security:
+        - AdminBearer: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryCreateRequest'
+            example:
+              name: Bakery
+      responses:
+        '201':
+          description: Category created.
+          headers:
+            Location:
+              description: URI of the created category.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '409':
+          $ref: '#/components/responses/CategoryCreateConflict'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /admin/categories/{categoryId}:
+    parameters:
+      - $ref: '#/components/parameters/CategoryId'
+    delete:
+      tags: [Categories]
+      operationId: deleteCategory
+      summary: Delete an unused category
+      description: >
+        Deletion is rejected while active products reference the category. The
+        conflict reports affectedProductCount and leaves all data unchanged.
+        Requirements: REQ-F-034, REQ-F-041, REQ-NF-006–REQ-NF-007, REQ-NF-009.
+      security:
+        - AdminBearer: []
+      responses:
+        '204':
+          description: Category deleted.
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/ResourceNotFound'
+        '409':
+          $ref: '#/components/responses/CategoryInUse'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  securitySchemes:
+    AdminBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque Admin access token
+      description: >
+        Admin authorization credential. Token issuance is outside this API
+        contract; all /admin operations require an authenticated Admin identity.
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: 1-based catalog page number.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      example: 1
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      description: Number of products requested per page; the maximum is 20.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 20
+        default: 20
+      example: 20
+    CategoryIdFilter:
+      name: categoryId
+      in: query
+      required: false
+      description: Filter catalog products by category identifier.
+      schema:
+        type: string
+        format: uuid
+    StockStatusFilter:
+      name: stockStatus
+      in: query
+      required: false
+      description: Filter catalog products by calculated stock status.
+      schema:
+        $ref: '#/components/schemas/StockStatus'
+    CatalogSort:
+      name: sort
+      in: query
+      required: false
+      description: Sort order; ties are broken deterministically by product ID.
+      schema:
+        type: string
+        enum: [nameAsc, nameDesc, priceAsc, priceDesc]
+        default: nameAsc
+    CatalogSearch:
+      name: search
+      in: query
+      required: false
+      description: >
+        Trimmed, case-insensitive substring matched against CatalogProduct.name
+        after expired products have been excluded.
+      schema:
+        type: string
+      example: bread
+    CatalogSnapshotToken:
+      name: snapshotToken
+      in: query
+      required: false
+      description: >
+        Opaque token returned by the first page. Send it unchanged while
+        navigating pages of the same filter/sort selection to keep a stable
+        catalog retrieval. Omit it to start a new retrieval.
+      schema:
+        type: string
+        minLength: 1
+      example: eyJzbmFwc2hvdCI6ImNhdGFsb2ctMTIzIn0
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >
+        Unique client-generated key for this create attempt. Repeating the same
+        key and request returns the original result rather than creating a
+        duplicate. Reusing the key with a different body returns 409.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+      example: 30d2d7ad-55f4-4a2d-b905-5a9fd3e9b627
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      description: Product UUID.
+      schema:
+        type: string
+        format: uuid
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      description: Category UUID.
+      schema:
+        type: string
+        format: uuid
+  responses:
+    ValidationError:
+      description: Request validation failed; no data was written.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: VALIDATION_ERROR
+            title: Request validation failed
+            status: 400
+            detail: One or more fields are invalid.
+            errors:
+              - field: price
+                message: Must be greater than zero and have at most two decimal places.
+    AuthenticationRequired:
+      description: Authentication is required or credentials are invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: AUTHENTICATION_REQUIRED
+            title: Authentication required
+            status: 401
+            detail: Authentication is required.
+    AccessDenied:
+      description: Authenticated caller is not authorized for this operation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: ACCESS_DENIED
+            title: Access denied
+            status: 403
+            detail: You are not authorized to perform this operation.
+    ResourceNotFound:
+      description: Requested resource was not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: RESOURCE_NOT_FOUND
+            title: Resource not found
+            status: 404
+            detail: The requested resource was not found.
+    ProductNotFound:
+      description: Product does not exist, including a product deleted by another session.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: PRODUCT_NOT_FOUND
+            title: Product no longer exists
+            status: 404
+            detail: Product no longer exists. Refresh the inventory and try again.
+    VersionConflict:
+      description: Product version is stale; no update was applied.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: VERSION_CONFLICT
+            title: Product update conflict
+            status: 409
+            detail: Product was changed by another Admin. Refresh the product and review the current values.
+    CategoryInUse:
+      description: Category deletion is blocked because active products use it.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: CATEGORY_IN_USE
+            title: Category is in use
+            status: 409
+            detail: Reassign the affected products before deleting this category.
+            affectedProductCount: 3
+    CategoryCreateConflict:
+      description: Category name already exists or idempotency key was reused with a different body.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          examples:
+            duplicateName:
+              summary: Case-insensitive duplicate category name
+              value:
+                code: CATEGORY_NAME_EXISTS
+                title: Category name already exists
+                status: 409
+                detail: A category with this name already exists.
+            idempotencyKeyReuse:
+              summary: Idempotency key reused for another request
+              value:
+                code: IDEMPOTENCY_KEY_REUSE
+                title: Idempotency key conflict
+                status: 409
+                detail: Use a new Idempotency-Key for a different create request.
+    IdempotencyKeyReuse:
+      description: Idempotency key was reused with a different request body.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: IDEMPOTENCY_KEY_REUSE
+            title: Idempotency key conflict
+            status: 409
+            detail: Use a new Idempotency-Key for a different create request.
+    ServiceUnavailable:
+      description: Persistence/network service unavailable; operation was not saved.
+      headers:
+        Retry-After:
+          description: Optional retry delay in seconds.
+          schema:
+            type: integer
+            minimum: 0
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            code: PERSISTENCE_UNAVAILABLE
+            title: Update not saved
+            status: 503
+            detail: The update was not saved. Please try again later.
+  schemas:
+    StockStatus:
+      type: string
+      enum: [Out of Stock, Running Low, Available]
+      description: >
+        Computed from quantityInStock: 0 is Out of Stock; 1–10 inclusive is
+        Running Low; 11 or more is Available.
+      example: Available
+    Category:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          example: 7ed6473e-6756-4e42-8640-2f705811527b
+        name:
+          type: string
+          minLength: 1
+          description: >
+            Trimmed category name; 1–50 characters after trimming. Must be
+            unique without regard to case. The service trims before validation.
+          example: Bakery
+    CategoryCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: >
+            Category name. Service trims surrounding whitespace and then
+            requires 1–50 characters and case-insensitive uniqueness.
+          example: Bakery
+    Product:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - price
+        - quantityInStock
+        - category
+        - expirationDate
+        - stockStatus
+        - expired
+        - version
+        - lastModified
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          example: 08c28aa5-7bd2-4c75-9c52-6eadbbd114ac
+        name:
+          type: string
+          minLength: 1
+          description: >
+            Trimmed length 1–100 inclusive. Allowed characters are Unicode
+            letters and numbers, spaces, hyphen, apostrophe, period, ampersand,
+            and parentheses. Service trims before validating length and
+            characters.
+          example: Fresh Milk (1L)
+        price:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          multipleOf: 0.01
+          description: Positive configured-currency amount with at most two fractional digits.
+          example: 2.5
+        quantityInStock:
+          type: integer
+          minimum: 0
+          example: 12
+        category:
+          $ref: '#/components/schemas/Category'
+        expirationDate:
+          type: string
+          format: date
+          nullable: true
+          description: Exact YYYY-MM-DD valid calendar date, or null when absent.
+          example: '2026-12-10'
+        stockStatus:
+          allOf:
+            - $ref: '#/components/schemas/StockStatus'
+          readOnly: true
+        expired:
+          type: boolean
+          readOnly: true
+          description: >
+            Computed independently of stockStatus. False without expirationDate;
+            true from 00:00 of the calendar day after expirationDate, using the
+            human-approved system calendar timezone.
+          example: false
+        version:
+          type: integer
+          minimum: 1
+          readOnly: true
+          description: Optimistic-lock version. Submit the last read value on update.
+          example: 3
+        lastModified:
+          type: string
+          format: date-time
+          readOnly: true
+          description: System-generated ISO 8601 timestamp including timezone information.
+          example: '2026-11-29T18:30:00Z'
+    CatalogProduct:
+      type: object
+      additionalProperties: false
+      required: [id, name, price, category, stockStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          example: 08c28aa5-7bd2-4c75-9c52-6eadbbd114ac
+        name:
+          type: string
+          description: Trimmed Product Name as defined by REQ-F-029.
+          example: Fresh Milk (1L)
+        price:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          multipleOf: 0.01
+          example: 2.5
+        category:
+          $ref: '#/components/schemas/Category'
+        stockStatus:
+          $ref: '#/components/schemas/StockStatus'
+    ProductCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, price, quantityInStock, categoryId]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: >
+            Trimmed length 1–100 inclusive; Unicode letters/numbers, spaces,
+            hyphen, apostrophe, period, ampersand, and parentheses only.
+          example: Fresh Milk
+        price:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          multipleOf: 0.01
+          description: Positive configured-currency amount with at most two fractional digits.
+          example: 2.5
+        quantityInStock:
+          type: integer
+          minimum: 0
+          example: 12
+        categoryId:
+          type: string
+          format: uuid
+          example: 7ed6473e-6756-4e42-8640-2f705811527b
+        expirationDate:
+          type: string
+          format: date
+          nullable: true
+          description: Optional exact YYYY-MM-DD valid calendar date.
+          example: '2026-12-10'
+    ProductUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, price, quantityInStock, categoryId, expirationDate, version]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          description: >
+            Trimmed length 1–100 inclusive; Unicode letters/numbers, spaces,
+            hyphen, apostrophe, period, ampersand, and parentheses only.
+          example: Fresh Milk
+        price:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMinimum: true
+          multipleOf: 0.01
+          description: Positive configured-currency amount with at most two fractional digits.
+          example: 2.75
+        quantityInStock:
+          type: integer
+          minimum: 0
+          example: 15
+        categoryId:
+          type: string
+          format: uuid
+          example: 7ed6473e-6756-4e42-8640-2f705811527b
+        expirationDate:
+          type: string
+          format: date
+          nullable: true
+          description: Exact YYYY-MM-DD valid calendar date, or null to clear.
+          example: '2026-12-10'
+        version:
+          type: integer
+          minimum: 1
+          description: Version returned by the last successful product read.
+          example: 3
+    ProductCollection:
+      type: object
+      additionalProperties: false
+      required: [items, totalItems]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+        totalItems:
+          type: integer
+          minimum: 0
+          example: 2
+    CategoryCollection:
+      type: object
+      additionalProperties: false
+      required: [items, totalItems]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+        totalItems:
+          type: integer
+          minimum: 0
+          example: 2
+    AppliedCatalogFilters:
+      type: object
+      additionalProperties: false
+      required: [sort]
+      properties:
+        categoryId:
+          type: string
+          format: uuid
+        stockStatus:
+          $ref: '#/components/schemas/StockStatus'
+        search:
+          type: string
+          description: Trimmed search term applied to product names.
+          example: bread
+        sort:
+          type: string
+          enum: [nameAsc, nameDesc, priceAsc, priceDesc]
+          default: nameAsc
+    CatalogEmptyState:
+      type: object
+      additionalProperties: false
+      required: [message, clearFiltersAvailable]
+      properties:
+        message:
+          type: string
+          enum: [No products match the selected filters.]
+        clearFiltersAvailable:
+          type: boolean
+          enum: [true]
+          description: Client clears filters by omitting categoryId and stockStatus.
+    CatalogPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, pageSize, totalItems, totalPages, snapshotToken, appliedFilters, emptyState]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/CatalogProduct'
+        page:
+          type: integer
+          minimum: 1
+          example: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 20
+          example: 20
+        totalItems:
+          type: integer
+          minimum: 0
+          example: 1
+        totalPages:
+          type: integer
+          minimum: 0
+          example: 1
+        snapshotToken:
+          type: string
+          minLength: 1
+          readOnly: true
+          description: Opaque token to preserve a stable result snapshot across page navigation.
+          example: eyJzbmFwc2hvdCI6ImNhdGFsb2ctMTIzIn0
+        appliedFilters:
+          $ref: '#/components/schemas/AppliedCatalogFilters'
+        emptyState:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/CatalogEmptyState'
+          nullable: true
+          description: Non-null when a Category or Stock Status filter has no matches.
+    ValidationErrorItem:
+      type: object
+      additionalProperties: false
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          example: expirationDate
+        message:
+          type: string
+          example: Must be a valid calendar date in YYYY-MM-DD format.
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [code, title, status, detail]
+      properties:
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - AUTHENTICATION_REQUIRED
+            - ACCESS_DENIED
+            - PRODUCT_NOT_FOUND
+            - RESOURCE_NOT_FOUND
+            - VERSION_CONFLICT
+            - CATEGORY_IN_USE
+            - CATEGORY_NAME_EXISTS
+            - IDEMPOTENCY_KEY_REUSE
+            - PERSISTENCE_UNAVAILABLE
+          example: VALIDATION_ERROR
+        title:
+          type: string
+          example: Request validation failed
+        status:
+          type: integer
+          enum: [400, 401, 403, 404, 409, 503]
+          example: 400
+        detail:
+          type: string
+          description: Safe client-facing detail; never includes internal exception or persistence details.
+          example: One or more fields are invalid.
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationErrorItem'
+        affectedProductCount:
+          type: integer
+          minimum: 1
+          description: Present only for CATEGORY_IN_USE.
+          example: 3
