@@ -25,3 +25,9 @@
 - **Final Gate Decision:** `GATE-003` -> **GO** (recorded in `logs/release-gate.md`).
 
 - **Addendum 002 (`REQ-F-044`, 2026-11-30):** Added static single-page Web UI (`static/index.html`, routes `/` and `/ui`) for Guest catalog browsing and Admin inventory management, verified via `TEST-009` (`tests/test_09_addendum_web_ui.py`).
+
+## Lab #6 — Final Verification and FINAL-GATE (2026-11-30)
+- **Workflow:** Completed Laboratory Work #6 Steps 13–17: final Ruff, pytest, Sphinx, and traceability verification; human validation summary; and final gate record.
+- **Verification:** `ruff check src tests` passed; `ruff format --check src tests` found 37 formatted files; `python -m pytest` reported `79 passed`; Sphinx HTML documentation built without import errors; the traceability audit mapped `54/54` requirements with zero broken IDs, unmapped requirements, orphan test files, or invalid module/UI references.
+- **Human engineering decisions:** Retained SKED decisions on stock boundaries, expiration timing, and scope; TEST-GATE and RELEASE-GATE human approvals remain recorded. FINAL-GATE disposition accepts the documented missing dedicated clear-filters/page-number buttons as minor UI limitations; category deletion remains documented as API-only.
+- **Final Gate Decision:** `GATE-004` -> **GO**. The requested human validation summary confirms the system meets the original inventory/catalog intent within approved scope. Full decision record: `logs/final-gate.md`.
