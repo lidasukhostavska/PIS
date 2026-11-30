@@ -1,13 +1,18 @@
 from __future__ import annotations
 
 import logging
-import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from src.core.config import Settings
+from src.core.dates import expiration_has_passed
+from src.core.errors import (
+    category_not_found,
+    idempotency_key_reuse,
+    product_not_found,
+    version_conflict,
+)
 from src.core.exceptions import (
-    ApiErrorException,
     CategoryNotFoundError,
     IdempotencyKeyReuseError,
     ProductNotFoundError,
@@ -15,13 +20,12 @@ from src.core.exceptions import (
 )
 from src.core.idempotency import normalize_idempotency_key
 from src.core.logger import log_event
+from src.core.validation import is_product_name_character, trimmed_text
 from src.models.schemas import (
-    ApiError,
     Product,
     ProductCreateRequest,
     ProductUpdateRequest,
     StockStatus,
-    ValidationErrorItem,
 )
 from src.repositories.product_repo import ProductRepository
 
@@ -46,7 +50,7 @@ class ProductService:
         try:
             return self._with_expiration(self.repository.get_product(product_id))
         except ProductNotFoundError:
-            raise self._product_not_found(resource_not_found=True) from None
+            raise product_not_found(resource_lookup=True) from None
 
     def create_product(
         self,
@@ -70,9 +74,9 @@ class ProductService:
             )
         except IdempotencyKeyReuseError:
             self._log_idempotency("create_product", "idempotency_conflict")
-            raise self._idempotency_conflict() from None
+            raise idempotency_key_reuse() from None
         except CategoryNotFoundError:
-            raise self._category_not_found() from None
+            raise category_not_found() from None
         if replayed:
             self._log_idempotency("create_product", "idempotency_replay", product)
             return product
@@ -107,7 +111,7 @@ class ProductService:
                 "idempotency_conflict",
                 product_id=product_id,
             )
-            raise self._idempotency_conflict() from None
+            raise idempotency_key_reuse() from None
         if replay is not None:
             self._log_idempotency(
                 "update_product",
@@ -118,7 +122,7 @@ class ProductService:
         try:
             current = self.repository.get_product(product_id)
         except ProductNotFoundError:
-            raise self._product_not_found() from None
+            raise product_not_found() from None
 
         stock_status = self._stock_status(request.quantity_in_stock)
         expired = self._is_expired(request.expiration_date)
@@ -154,19 +158,9 @@ class ProductService:
                 product_id=product_id,
                 code="VERSION_CONFLICT",
             )
-            raise ApiErrorException(
-                ApiError(
-                    code="VERSION_CONFLICT",
-                    title="Product update conflict",
-                    status=409,
-                    detail=(
-                        "Product was changed by another Admin. Refresh the "
-                        "product and review the current values."
-                    ),
-                )
-            ) from None
+            raise version_conflict() from None
         except CategoryNotFoundError:
-            raise self._category_not_found() from None
+            raise category_not_found() from None
         if replayed:
             self._log_idempotency(
                 "update_product",
@@ -189,7 +183,7 @@ class ProductService:
         try:
             self.repository.delete_product(product_id)
         except ProductNotFoundError:
-            raise self._product_not_found() from None
+            raise product_not_found() from None
         log_event(
             logging.INFO,
             "product_deleted",
@@ -199,32 +193,14 @@ class ProductService:
         )
 
     def _validated_name(self, value: str) -> str:
-        name = value.strip()
-        valid = 1 <= len(name) <= 100 and all(
-            character == " "
-            or character in "-'.&()"
-            or unicodedata.category(character)[0] in {"L", "N"}
-            for character in name
+        return trimmed_text(
+            value,
+            field="name",
+            minimum=1,
+            maximum=100,
+            message="Must contain 1 to 100 supported characters after trimming.",
+            character_is_allowed=is_product_name_character,
         )
-        if not valid:
-            raise ApiErrorException(
-                ApiError(
-                    code="VALIDATION_ERROR",
-                    title="Request validation failed",
-                    status=400,
-                    detail="One or more fields are invalid.",
-                    errors=[
-                        ValidationErrorItem(
-                            field="name",
-                            message=(
-                                "Must contain 1 to 100 supported characters "
-                                "after trimming."
-                            ),
-                        )
-                    ],
-                )
-            )
-        return name
 
     @staticmethod
     def _stock_status(quantity: int) -> StockStatus:
@@ -239,9 +215,9 @@ class ProductService:
         return product.model_copy(update={"expired": expired})
 
     def _is_expired(self, expiration_date: date | None) -> bool:
-        return (
-            expiration_date is not None
-            and datetime.now(self._timezone).date() > expiration_date
+        return expiration_has_passed(
+            expiration_date,
+            self._timezone,
         )
 
     def evaluate_expiration(self, product: Product) -> Product:
@@ -265,17 +241,6 @@ class ProductService:
         )
 
     @staticmethod
-    def _idempotency_conflict() -> ApiErrorException:
-        return ApiErrorException(
-            ApiError(
-                code="IDEMPOTENCY_KEY_REUSE",
-                title="Idempotency key conflict",
-                status=409,
-                detail="Use a new Idempotency-Key for a different request.",
-            )
-        )
-
-    @staticmethod
     def _log_stock_recalculation(
         product: Product,
         previous_status: StockStatus | None = None,
@@ -291,35 +256,4 @@ class ProductService:
             previous_stock_status=(
                 previous_status.value if previous_status is not None else None
             ),
-        )
-
-    @staticmethod
-    def _product_not_found(resource_not_found: bool = False) -> ApiErrorException:
-        if resource_not_found:
-            return ApiErrorException(
-                ApiError(
-                    code="RESOURCE_NOT_FOUND",
-                    title="Resource not found",
-                    status=404,
-                    detail="The requested resource was not found.",
-                )
-            )
-        return ApiErrorException(
-            ApiError(
-                code="PRODUCT_NOT_FOUND",
-                title="Product no longer exists",
-                status=404,
-                detail="Product no longer exists. Refresh the inventory and try again.",
-            )
-        )
-
-    @staticmethod
-    def _category_not_found() -> ApiErrorException:
-        return ApiErrorException(
-            ApiError(
-                code="RESOURCE_NOT_FOUND",
-                title="Resource not found",
-                status=404,
-                detail="The requested resource was not found.",
-            )
         )

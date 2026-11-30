@@ -9,12 +9,14 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.api.routes_admin import router as admin_router
 from src.api.routes_catalog import router as catalog_router
 from src.core.config import Settings
+from src.core.errors import build_api_error, persistence_unavailable
 from src.core.exceptions import ApiErrorException, PersistenceUnavailableError
 from src.core.logger import configure_logger, log_event
 from src.models.schemas import ApiError, ValidationErrorItem
@@ -53,9 +55,66 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="1.0.0",
         lifespan=lifespan,
     )
+    app.openapi_version = "3.0.3"
     app.state.settings = app_settings
     app.include_router(catalog_router)
     app.include_router(admin_router)
+
+    def contract_openapi() -> dict[str, Any]:
+        if app.openapi_schema is not None:
+            return app.openapi_schema
+        schema = get_openapi(
+            title=app.title,
+            version=app.version,
+            openapi_version=app.openapi_version,
+            routes=app.routes,
+            description=(
+                "REST contract for Guest catalog reads and authenticated Admin "
+                "inventory and category management. Excludes shopping carts, "
+                "checkout, payments, supplier management, user registration, "
+                "and multi-location inventory."
+            ),
+            tags=[
+                {"name": "Catalog", "description": "Public catalog reads for Guests."},
+                {
+                    "name": "Inventory",
+                    "description": "Admin-only product inventory operations.",
+                },
+                {
+                    "name": "Categories",
+                    "description": "Public category choices and Admin category management.",
+                },
+            ],
+        )
+        schema["info"]["license"] = {
+            "name": "MIT",
+            "url": "https://opensource.org/license/mit",
+        }
+        schema["servers"] = [
+            {
+                "url": "https://api.example.invalid",
+                "description": "Deployment placeholder; replace with the approved deployment URL.",
+            }
+        ]
+        security_scheme = schema["components"]["securitySchemes"].get("AdminBearer")
+        if security_scheme is not None:
+            security_scheme["description"] = (
+                "Admin authorization credential. Token issuance is outside this "
+                "API contract; all /admin operations require an authenticated "
+                "Admin identity."
+            )
+        for path_item in schema["paths"].values():
+            for operation in path_item.values():
+                if not isinstance(operation, dict) or "responses" not in operation:
+                    continue
+                operation["responses"].pop("422", None)
+                for parameter in operation.get("parameters", []):
+                    if parameter.get("name") == "sort" and parameter.get("in") == "query":
+                        parameter["schema"]["default"] = "nameAsc"
+        app.openapi_schema = schema
+        return schema
+
+    app.openapi = contract_openapi  # type: ignore[method-assign]
 
     @app.middleware("http")
     async def request_response_logging(
@@ -132,11 +191,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             error_count=len(errors),
         )
         return _error_response(
-            ApiError(
-                code="VALIDATION_ERROR",
-                title="Request validation failed",
-                status=400,
-                detail="One or more fields are invalid.",
+            build_api_error(
+                "VALIDATION_ERROR",
+                "Request validation failed",
+                400,
+                "One or more fields are invalid.",
                 errors=errors,
             )
         )
@@ -162,10 +221,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "The requested resource was not found.",
             ),
         }
-        code, title, detail = error_details.get(
-            exception.status_code,
-            ("HTTP_ERROR", "Request failed", "The request could not be completed."),
-        )
+        error_details_for_status = error_details.get(exception.status_code)
+        if error_details_for_status is None:
+            return JSONResponse(
+                status_code=exception.status_code,
+                content={
+                    "code": "HTTP_ERROR",
+                    "title": "Request failed",
+                    "status": exception.status_code,
+                    "detail": "The request could not be completed.",
+                },
+                headers=exception.headers,
+            )
+        code, title, detail = error_details_for_status
         if exception.status_code in {401, 403}:
             log_event(
                 logging.WARNING,
@@ -183,11 +251,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ),
             )
         return _error_response(
-            ApiError(
-                code=code,
-                title=title,
-                status=exception.status_code,
-                detail=detail,
+            build_api_error(
+                code,
+                title,
+                exception.status_code,
+                detail,
             ),
             headers=exception.headers,
         )
@@ -196,6 +264,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def handle_not_implemented(
         request: Request, exception: NotImplementedError
     ) -> JSONResponse:
+        del exception
         log_event(
             logging.INFO,
             "stub_endpoint_reached",
@@ -203,19 +272,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             operation="unimplemented_endpoint",
             path=request.url.path,
         )
-        return _error_response(
-            ApiError(
-                code="NOT_IMPLEMENTED",
-                title="Not implemented",
-                status=501,
-                detail="This endpoint is reserved for a later implementation phase.",
-            )
+        return JSONResponse(
+            status_code=501,
+            content={
+                "code": "NOT_IMPLEMENTED",
+                "title": "Not implemented",
+                "status": 501,
+                "detail": "This endpoint is reserved for a later implementation phase.",
+            },
         )
 
-    @app.exception_handler(PersistenceUnavailableError)
-    async def handle_persistence_unavailable(
-        request: Request, exception: PersistenceUnavailableError
-    ) -> JSONResponse:
+    def unavailable_response(request: Request) -> JSONResponse:
         log_event(
             logging.ERROR,
             "persistence_unavailable",
@@ -227,14 +294,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status_code=503,
             code="PERSISTENCE_UNAVAILABLE",
         )
-        return _error_response(
-            ApiError(
-                code="PERSISTENCE_UNAVAILABLE",
-                title="Update not saved",
-                status=503,
-                detail="The update was not saved. Please try again later.",
-            )
-        )
+        return _error_response(persistence_unavailable())
+
+    @app.exception_handler(PersistenceUnavailableError)
+    async def handle_persistence_unavailable(
+        request: Request, exception: PersistenceUnavailableError
+    ) -> JSONResponse:
+        del exception
+        return unavailable_response(request)
 
     @app.exception_handler(sqlite3.Error)
     async def handle_persistence_error(
@@ -252,14 +319,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             code="PERSISTENCE_UNAVAILABLE",
             error_type=type(exception).__name__,
         )
-        return _error_response(
-            ApiError(
-                code="PERSISTENCE_UNAVAILABLE",
-                title="Update not saved",
-                status=503,
-                detail="The update was not saved. Please try again later.",
-            )
-        )
+        return _error_response(persistence_unavailable())
 
     return app
 

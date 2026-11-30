@@ -1,24 +1,10 @@
 from __future__ import annotations
 
-from src.core.exceptions import ApiErrorException
-from src.models.schemas import ApiError, ValidationErrorItem
+from src.core.errors import validation_error
 
 
 def normalize_idempotency_key(value: str) -> str:
     key = value.strip()
     if not key:
-        raise ApiErrorException(
-            ApiError(
-                code="VALIDATION_ERROR",
-                title="Request validation failed",
-                status=400,
-                detail="One or more fields are invalid.",
-                errors=[
-                    ValidationErrorItem(
-                        field="Idempotency-Key",
-                        message="Must not be empty.",
-                    )
-                ],
-            )
-        )
+        raise validation_error("Idempotency-Key", "Must not be empty.")
     return key
