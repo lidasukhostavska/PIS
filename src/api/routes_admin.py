@@ -53,7 +53,7 @@ def create_product(
     ),
     service: ProductService = Depends(get_product_service),
 ) -> Product:
-    return service.create_product(request)
+    return service.create_product(request, idempotency_key)
 
 
 @router.get(
@@ -81,7 +81,11 @@ def update_product(
     ),
     service: ProductService = Depends(get_product_service),
 ) -> Product:
-    return service.update_product(str(product_id), request)
+    return service.update_product(
+        str(product_id),
+        request,
+        idempotency_key,
+    )
 
 
 @router.delete(
@@ -123,7 +127,7 @@ def create_category(
     ),
     service: CategoryService = Depends(get_category_service),
 ) -> Category:
-    return service.create_category(request)
+    return service.create_category(request, idempotency_key)
 
 
 @router.delete(

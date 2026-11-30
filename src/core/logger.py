@@ -24,6 +24,12 @@ _SAFE_METADATA_KEYS = frozenset(
         "previous_stock_status",
         "version",
         "affected_product_count",
+        "page",
+        "page_size",
+        "total_items",
+        "filter_names",
+        "sort",
+        "empty_state",
     }
 )
 

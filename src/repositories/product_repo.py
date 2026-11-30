@@ -14,6 +14,11 @@ from src.core.exceptions import (
 from src.models.schemas import Product, ProductCreateRequest, ProductUpdateRequest
 from src.models.schemas import StockStatus
 from src.repositories.database import database_connection, transaction
+from src.repositories.idempotency_repo import (
+    canonical_request_hash,
+    find_idempotent_response,
+    save_idempotent_response,
+)
 
 
 class ProductRepository:
@@ -48,10 +53,22 @@ class ProductRepository:
         request: ProductCreateRequest,
         stock_status: StockStatus,
         last_modified: datetime,
-    ) -> Product:
+        expired: bool,
+        idempotency_key: str,
+    ) -> tuple[Product, bool]:
         product_id = str(uuid4())
+        payload_hash = canonical_request_hash(request)
+        operation_scope = "POST:/admin/products"
         with database_connection(self.settings, "create_product") as connection:
             with transaction(connection):
+                replay = find_idempotent_response(
+                    connection,
+                    operation_scope,
+                    idempotency_key,
+                    payload_hash,
+                )
+                if replay is not None:
+                    return Product.model_validate_json(replay), True
                 category_exists = connection.execute(
                     "SELECT 1 FROM categories WHERE id = ?",
                     (str(request.category_id),),
@@ -86,8 +103,17 @@ class ProductRepository:
                 ).fetchone()
                 if row is None:
                     raise RuntimeError("Inserted product could not be read.")
-                product = self._to_product(row)
-            return product
+                product = self._to_product(row).model_copy(
+                    update={"expired": expired}
+                )
+                save_idempotent_response(
+                    connection,
+                    operation_scope,
+                    idempotency_key,
+                    payload_hash,
+                    product.model_dump_json(by_alias=True),
+                )
+            return product, False
 
     def update_product(
         self,
@@ -95,9 +121,21 @@ class ProductRepository:
         request: ProductUpdateRequest,
         stock_status: StockStatus,
         last_modified: datetime,
-    ) -> Product:
+        expired: bool,
+        idempotency_key: str,
+    ) -> tuple[Product, bool]:
+        payload_hash = canonical_request_hash(request)
+        operation_scope = f"PUT:/admin/products/{product_id}"
         with database_connection(self.settings, "update_product") as connection:
             with transaction(connection):
+                replay = find_idempotent_response(
+                    connection,
+                    operation_scope,
+                    idempotency_key,
+                    payload_hash,
+                )
+                if replay is not None:
+                    return Product.model_validate_json(replay), True
                 current = connection.execute(
                     "SELECT version FROM products WHERE id = ?",
                     (product_id,),
@@ -145,8 +183,36 @@ class ProductRepository:
                 ).fetchone()
                 if row is None:
                     raise ProductNotFoundError
-                product = self._to_product(row)
-            return product
+                product = self._to_product(row).model_copy(
+                    update={"expired": expired}
+                )
+                save_idempotent_response(
+                    connection,
+                    operation_scope,
+                    idempotency_key,
+                    payload_hash,
+                    product.model_dump_json(by_alias=True),
+                )
+            return product, False
+
+    def get_idempotent_update(
+        self,
+        product_id: str,
+        request: ProductUpdateRequest,
+        idempotency_key: str,
+    ) -> Product | None:
+        with database_connection(
+            self.settings, "get_idempotent_product_update"
+        ) as connection:
+            response_body = find_idempotent_response(
+                connection,
+                f"PUT:/admin/products/{product_id}",
+                idempotency_key,
+                canonical_request_hash(request),
+            )
+        if response_body is None:
+            return None
+        return Product.model_validate_json(response_body)
 
     def delete_product(self, product_id: str) -> None:
         with database_connection(self.settings, "delete_product") as connection:

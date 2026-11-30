@@ -104,3 +104,23 @@ def initialize_schema(connection: sqlite3.Connection) -> None:
         )
         """
     )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS idempotency_records (
+            operation_scope TEXT NOT NULL,
+            key_hash TEXT NOT NULL,
+            request_hash TEXT NOT NULL,
+            response_body TEXT NOT NULL,
+            PRIMARY KEY (operation_scope, key_hash)
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS catalog_snapshots (
+            snapshot_token TEXT PRIMARY KEY,
+            query_hash TEXT NOT NULL,
+            products_json TEXT NOT NULL
+        )
+        """
+    )

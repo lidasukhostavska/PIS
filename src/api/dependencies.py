@@ -6,8 +6,10 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from src.core.config import Settings
+from src.repositories.catalog_repo import CatalogRepository
 from src.repositories.category_repo import CategoryRepository
 from src.repositories.product_repo import ProductRepository
+from src.services.catalog_service import CatalogService
 from src.services.category_service import CategoryService
 from src.services.product_service import ProductService
 
@@ -44,3 +46,13 @@ def get_category_service(request: Request) -> CategoryService:
 def get_product_service(request: Request) -> ProductService:
     settings: Settings = request.app.state.settings
     return ProductService(ProductRepository(settings), settings)
+
+
+def get_catalog_service(request: Request) -> CatalogService:
+    settings: Settings = request.app.state.settings
+    return CatalogService(
+        get_product_service(request),
+        get_category_service(request),
+        CatalogRepository(settings),
+        settings,
+    )

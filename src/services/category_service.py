@@ -7,7 +7,9 @@ from src.core.exceptions import (
     CategoryInUseError,
     CategoryNameExistsError,
     CategoryNotFoundError,
+    IdempotencyKeyReuseError,
 )
+from src.core.idempotency import normalize_idempotency_key
 from src.core.logger import log_event
 from src.models.schemas import Category, CategoryCreateRequest
 from src.repositories.category_repo import CategoryRepository
@@ -21,7 +23,12 @@ class CategoryService:
     def list_categories(self) -> list[Category]:
         return self.repository.list_categories()
 
-    def create_category(self, request: CategoryCreateRequest) -> Category:
+    def create_category(
+        self,
+        request: CategoryCreateRequest,
+        idempotency_key: str,
+    ) -> Category:
+        key = normalize_idempotency_key(idempotency_key)
         name = request.name.strip()
         if not 1 <= len(name) <= 50:
             raise ApiErrorException(
@@ -39,9 +46,19 @@ class CategoryService:
                 )
             )
         try:
-            category = self.repository.create_category(
-                request.model_copy(update={"name": name})
+            category, replayed = self.repository.create_category(
+                request.model_copy(update={"name": name}),
+                key,
             )
+        except IdempotencyKeyReuseError:
+            log_event(
+                logging.WARNING,
+                "idempotency_conflict",
+                component="category_service",
+                operation="create_category",
+                code="IDEMPOTENCY_KEY_REUSE",
+            )
+            raise self._idempotency_conflict() from None
         except CategoryNameExistsError:
             raise ApiErrorException(
                 ApiError(
@@ -51,6 +68,15 @@ class CategoryService:
                     detail="A category with this name already exists.",
                 )
             ) from None
+        if replayed:
+            log_event(
+                logging.INFO,
+                "idempotency_replay",
+                component="category_service",
+                operation="create_category",
+                category_id=str(category.id),
+            )
+            return category
         log_event(
             logging.INFO,
             "category_created",
@@ -59,6 +85,17 @@ class CategoryService:
             category_id=str(category.id),
         )
         return category
+
+    @staticmethod
+    def _idempotency_conflict() -> ApiErrorException:
+        return ApiErrorException(
+            ApiError(
+                code="IDEMPOTENCY_KEY_REUSE",
+                title="Idempotency key conflict",
+                status=409,
+                detail="Use a new Idempotency-Key for a different request.",
+            )
+        )
 
     def delete_category(self, category_id: str) -> None:
         try:

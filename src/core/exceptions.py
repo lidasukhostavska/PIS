@@ -32,3 +32,7 @@ class ProductNotFoundError(Exception):
 
 class ProductVersionConflictError(Exception):
     pass
+
+
+class IdempotencyKeyReuseError(Exception):
+    pass

@@ -2,16 +2,18 @@ from __future__ import annotations
 
 import logging
 import unicodedata
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from src.core.config import Settings
 from src.core.exceptions import (
     ApiErrorException,
     CategoryNotFoundError,
+    IdempotencyKeyReuseError,
     ProductNotFoundError,
     ProductVersionConflictError,
 )
+from src.core.idempotency import normalize_idempotency_key
 from src.core.logger import log_event
 from src.models.schemas import (
     ApiError,
@@ -46,20 +48,34 @@ class ProductService:
         except ProductNotFoundError:
             raise self._product_not_found(resource_not_found=True) from None
 
-    def create_product(self, request: ProductCreateRequest) -> Product:
+    def create_product(
+        self,
+        request: ProductCreateRequest,
+        idempotency_key: str,
+    ) -> Product:
+        key = normalize_idempotency_key(idempotency_key)
         normalized_name = self._validated_name(request.name)
         normalized_request = request.model_copy(
             update={"name": normalized_name}
         )
         stock_status = self._stock_status(request.quantity_in_stock)
+        expired = self._is_expired(request.expiration_date)
         try:
-            product = self.repository.create_product(
+            product, replayed = self.repository.create_product(
                 normalized_request,
                 stock_status,
                 datetime.now(timezone.utc),
+                expired,
+                key,
             )
+        except IdempotencyKeyReuseError:
+            self._log_idempotency("create_product", "idempotency_conflict")
+            raise self._idempotency_conflict() from None
         except CategoryNotFoundError:
             raise self._category_not_found() from None
+        if replayed:
+            self._log_idempotency("create_product", "idempotency_replay", product)
+            return product
         self._log_stock_recalculation(product)
         log_event(
             logging.INFO,
@@ -71,33 +87,73 @@ class ProductService:
         return self._with_expiration(product)
 
     def update_product(
-        self, product_id: str, request: ProductUpdateRequest
+        self,
+        product_id: str,
+        request: ProductUpdateRequest,
+        idempotency_key: str,
     ) -> Product:
+        key = normalize_idempotency_key(idempotency_key)
+        normalized_name = self._validated_name(request.name)
+        normalized_request = request.model_copy(update={"name": normalized_name})
+        try:
+            replay = self.repository.get_idempotent_update(
+                product_id,
+                normalized_request,
+                key,
+            )
+        except IdempotencyKeyReuseError:
+            self._log_idempotency(
+                "update_product",
+                "idempotency_conflict",
+                product_id=product_id,
+            )
+            raise self._idempotency_conflict() from None
+        if replay is not None:
+            self._log_idempotency(
+                "update_product",
+                "idempotency_replay",
+                replay,
+            )
+            return replay
         try:
             current = self.repository.get_product(product_id)
         except ProductNotFoundError:
             raise self._product_not_found() from None
 
-        normalized_name = self._validated_name(request.name)
-        normalized_request = request.model_copy(
-            update={"name": normalized_name}
-        )
         stock_status = self._stock_status(request.quantity_in_stock)
+        expired = self._is_expired(request.expiration_date)
         last_modified = max(
             datetime.now(timezone.utc),
             current.last_modified.astimezone(timezone.utc)
             + timedelta(microseconds=1),
         )
         try:
-            updated = self.repository.update_product(
+            updated, replayed = self.repository.update_product(
                 product_id,
                 normalized_request,
                 stock_status,
                 last_modified,
+                expired,
+                key,
             )
+        except IdempotencyKeyReuseError:
+            self._log_idempotency(
+                "update_product",
+                "idempotency_conflict",
+                product_id=product_id,
+            )
+            raise self._idempotency_conflict() from None
         except ProductNotFoundError:
             raise self._product_not_found() from None
         except ProductVersionConflictError:
+            log_event(
+                logging.WARNING,
+                "optimistic_lock_conflict",
+                component="product_service",
+                operation="update_product",
+                product_id=product_id,
+                code="VERSION_CONFLICT",
+            )
             raise ApiErrorException(
                 ApiError(
                     code="VERSION_CONFLICT",
@@ -111,6 +167,13 @@ class ProductService:
             ) from None
         except CategoryNotFoundError:
             raise self._category_not_found() from None
+        if replayed:
+            self._log_idempotency(
+                "update_product",
+                "idempotency_replay",
+                updated,
+            )
+            return updated
         self._log_stock_recalculation(updated, current.stock_status)
         log_event(
             logging.INFO,
@@ -120,7 +183,7 @@ class ProductService:
             product_id=str(updated.id),
             version=updated.version,
         )
-        return self._with_expiration(updated)
+        return updated
 
     def delete_product(self, product_id: str) -> None:
         try:
@@ -172,11 +235,45 @@ class ProductService:
         return StockStatus.AVAILABLE
 
     def _with_expiration(self, product: Product) -> Product:
-        expired = (
-            product.expiration_date is not None
-            and datetime.now(self._timezone).date() > product.expiration_date
-        )
+        expired = self._is_expired(product.expiration_date)
         return product.model_copy(update={"expired": expired})
+
+    def _is_expired(self, expiration_date: date | None) -> bool:
+        return (
+            expiration_date is not None
+            and datetime.now(self._timezone).date() > expiration_date
+        )
+
+    def evaluate_expiration(self, product: Product) -> Product:
+        return self._with_expiration(product)
+
+    @staticmethod
+    def _log_idempotency(
+        operation: str,
+        event: str,
+        product: Product | None = None,
+        *,
+        product_id: str | None = None,
+    ) -> None:
+        log_event(
+            logging.INFO if event == "idempotency_replay" else logging.WARNING,
+            event,
+            component="product_service",
+            operation=operation,
+            product_id=product_id or (str(product.id) if product is not None else None),
+            code="IDEMPOTENCY_KEY_REUSE" if event == "idempotency_conflict" else None,
+        )
+
+    @staticmethod
+    def _idempotency_conflict() -> ApiErrorException:
+        return ApiErrorException(
+            ApiError(
+                code="IDEMPOTENCY_KEY_REUSE",
+                title="Idempotency key conflict",
+                status=409,
+                detail="Use a new Idempotency-Key for a different request.",
+            )
+        )
 
     @staticmethod
     def _log_stock_recalculation(

@@ -11,6 +11,11 @@ from src.core.exceptions import (
 )
 from src.models.schemas import Category, CategoryCreateRequest
 from src.repositories.database import database_connection, transaction
+from src.repositories.idempotency_repo import (
+    canonical_request_hash,
+    find_idempotent_response,
+    save_idempotent_response,
+)
 
 
 class CategoryRepository:
@@ -24,12 +29,26 @@ class CategoryRepository:
             ).fetchall()
             return [Category(id=row["id"], name=row["name"]) for row in rows]
 
-    def create_category(self, request: CategoryCreateRequest) -> Category:
+    def create_category(
+        self,
+        request: CategoryCreateRequest,
+        idempotency_key: str,
+    ) -> tuple[Category, bool]:
         name = request.name.strip()
         category_id = str(uuid4())
+        payload_hash = canonical_request_hash(request)
+        operation_scope = "POST:/admin/categories"
         with database_connection(self.settings, "create_category") as connection:
             try:
                 with transaction(connection):
+                    replay = find_idempotent_response(
+                        connection,
+                        operation_scope,
+                        idempotency_key,
+                        payload_hash,
+                    )
+                    if replay is not None:
+                        return Category.model_validate_json(replay), True
                     connection.execute(
                         """
                         INSERT INTO categories (id, name, name_key)
@@ -37,11 +56,19 @@ class CategoryRepository:
                         """,
                         (category_id, name, name.casefold()),
                     )
+                    category = Category(id=category_id, name=name)
+                    save_idempotent_response(
+                        connection,
+                        operation_scope,
+                        idempotency_key,
+                        payload_hash,
+                        category.model_dump_json(by_alias=True),
+                    )
             except sqlite3.IntegrityError as error:
                 if "categories.name_key" in str(error):
                     raise CategoryNameExistsError from None
                 raise
-        return Category(id=category_id, name=name)
+        return category, False
 
     def delete_category(self, category_id: str) -> None:
         with database_connection(self.settings, "delete_category") as connection:
