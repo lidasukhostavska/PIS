@@ -1,7 +1,15 @@
 from __future__ import annotations
 
-from fastapi import Depends
+import hmac
+
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from src.core.config import Settings
+from src.repositories.category_repo import CategoryRepository
+from src.repositories.product_repo import ProductRepository
+from src.services.category_service import CategoryService
+from src.services.product_service import ProductService
 
 admin_bearer = HTTPBearer(
     scheme_name="AdminBearer",
@@ -11,6 +19,28 @@ admin_bearer = HTTPBearer(
 
 
 def require_admin(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(admin_bearer),
 ) -> None:
-    raise NotImplementedError("Admin bearer authentication is not implemented yet.")
+    configured_token = request.app.state.settings.admin_bearer_token
+    valid_token = (
+        configured_token is not None
+        and credentials is not None
+        and hmac.compare_digest(credentials.credentials, configured_token)
+    )
+    if not valid_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication is required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+def get_category_service(request: Request) -> CategoryService:
+    settings: Settings = request.app.state.settings
+    return CategoryService(CategoryRepository(settings))
+
+
+def get_product_service(request: Request) -> ProductService:
+    settings: Settings = request.app.state.settings
+    return ProductService(ProductRepository(settings), settings)

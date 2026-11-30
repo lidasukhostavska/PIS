@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_serializer,
+    field_validator,
+)
 
 
 class ApiSchema(BaseModel):
@@ -34,6 +41,11 @@ class Category(ApiSchema):
 class CategoryCreateRequest(ApiSchema):
     name: str = Field(min_length=1, max_length=50)
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def trim_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
 
 class Product(ApiSchema):
     id: UUID
@@ -47,6 +59,10 @@ class Product(ApiSchema):
     version: int = Field(ge=1)
     last_modified: datetime = Field(alias="lastModified")
 
+    @field_serializer("price", when_used="json")
+    def serialize_price(self, value: Decimal) -> float:
+        return float(value)
+
 
 class CatalogProduct(ApiSchema):
     id: UUID
@@ -54,6 +70,10 @@ class CatalogProduct(ApiSchema):
     price: Decimal = Field(gt=Decimal("0"), multiple_of=Decimal("0.01"))
     category: Category
     stock_status: StockStatus = Field(alias="stockStatus")
+
+    @field_serializer("price", when_used="json")
+    def serialize_price(self, value: Decimal) -> float:
+        return float(value)
 
 
 class ProductCreateRequest(ApiSchema):
@@ -63,6 +83,25 @@ class ProductCreateRequest(ApiSchema):
     category_id: UUID = Field(alias="categoryId")
     expiration_date: date | None = Field(default=None, alias="expirationDate")
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def trim_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("price")
+    @classmethod
+    def price_must_be_finite(cls, value: Decimal) -> Decimal:
+        if not value.is_finite():
+            raise ValueError("Price must be a finite number.")
+        if value.as_tuple().exponent < -2:
+            raise ValueError("Price must have at most two decimal places.")
+        return value
+
+    @field_validator("expiration_date", mode="before")
+    @classmethod
+    def expiration_date_must_be_iso_calendar_date(cls, value: object) -> object:
+        return _validate_expiration_date(value)
+
 
 class ProductUpdateRequest(ApiSchema):
     name: str = Field(min_length=1, max_length=100)
@@ -71,6 +110,39 @@ class ProductUpdateRequest(ApiSchema):
     category_id: UUID = Field(alias="categoryId")
     expiration_date: date | None = Field(alias="expirationDate")
     version: int = Field(ge=1)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def trim_name(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("price")
+    @classmethod
+    def price_must_be_finite(cls, value: Decimal) -> Decimal:
+        if not value.is_finite():
+            raise ValueError("Price must be a finite number.")
+        if value.as_tuple().exponent < -2:
+            raise ValueError("Price must have at most two decimal places.")
+        return value
+
+    @field_validator("expiration_date", mode="before")
+    @classmethod
+    def expiration_date_must_be_iso_calendar_date(cls, value: object) -> object:
+        return _validate_expiration_date(value)
+
+
+def _validate_expiration_date(value: object) -> object:
+    if value is None:
+        return None
+    if not isinstance(value, str) or re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) is None:
+        raise ValueError("Must be a valid calendar date in YYYY-MM-DD format.")
+    try:
+        date.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError(
+            "Must be a valid calendar date in YYYY-MM-DD format."
+        ) from error
+    return value
 
 
 class ProductCollection(ApiSchema):

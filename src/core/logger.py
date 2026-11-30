@@ -7,46 +7,37 @@ from pathlib import Path
 from typing import Any
 
 
-class JsonFormatter(logging.Formatter):
-    _standard_fields = frozenset(
-        {
-            "args",
-            "asctime",
-            "created",
-            "exc_info",
-            "exc_text",
-            "filename",
-            "funcName",
-            "levelname",
-            "levelno",
-            "lineno",
-            "module",
-            "msecs",
-            "message",
-            "msg",
-            "name",
-            "pathname",
-            "process",
-            "processName",
-            "relativeCreated",
-            "stack_info",
-            "thread",
-            "threadName",
-        }
-    )
+_SAFE_METADATA_KEYS = frozenset(
+    {
+        "request_id",
+        "method",
+        "path",
+        "status_code",
+        "duration_ms",
+        "code",
+        "error_count",
+        "error_type",
+        "product_id",
+        "category_id",
+        "quantity_in_stock",
+        "stock_status",
+        "previous_stock_status",
+        "version",
+        "affected_product_count",
+    }
+)
 
+
+class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
             "timestamp": datetime.fromtimestamp(record.created, timezone.utc).isoformat(),
             "level": record.levelname,
-            "logger": record.name,
-            "message": record.getMessage(),
+            "component": getattr(record, "component", "application"),
+            "operation": getattr(record, "operation", "event"),
+            "event": getattr(record, "event", record.getMessage()),
+            "metadata": getattr(record, "metadata", {}),
         }
-        for key, value in record.__dict__.items():
-            if key not in self._standard_fields and not key.startswith("_"):
-                payload[key] = value
-        if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
         return json.dumps(payload, default=str, ensure_ascii=False)
 
 
@@ -59,7 +50,10 @@ def configure_logger(log_file: Path | None = None) -> logging.Logger:
     logger.setLevel(logging.INFO)
     logger.propagate = False
 
-    if any(getattr(handler, "_store_inventory_handler", False) for handler in logger.handlers):
+    if any(
+        getattr(handler, "_store_inventory_handler", False)
+        for handler in logger.handlers
+    ):
         return logger
 
     destination = log_file or Path(__file__).resolve().parents[2] / "logs" / "app.log"
@@ -78,5 +72,26 @@ def configure_logger(log_file: Path | None = None) -> logging.Logger:
     return logger
 
 
-def log_event(level: int, event: str, **fields: Any) -> None:
-    get_logger().log(level, event, extra={"event": event, **fields})
+def log_event(
+    level: int,
+    event: str,
+    *,
+    component: str,
+    operation: str,
+    **metadata: Any,
+) -> None:
+    safe_metadata = {
+        key: value
+        for key, value in metadata.items()
+        if key in _SAFE_METADATA_KEYS
+    }
+    get_logger().log(
+        level,
+        event,
+        extra={
+            "event": event,
+            "component": component,
+            "operation": operation,
+            "metadata": safe_metadata,
+        },
+    )

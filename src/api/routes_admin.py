@@ -4,7 +4,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Response, status
 
-from src.api.dependencies import require_admin
+from src.api.dependencies import (
+    get_category_service,
+    get_product_service,
+    require_admin,
+)
 from src.models.schemas import (
     Category,
     CategoryCollection,
@@ -14,6 +18,8 @@ from src.models.schemas import (
     ProductCreateRequest,
     ProductUpdateRequest,
 )
+from src.services.category_service import CategoryService
+from src.services.product_service import ProductService
 
 router = APIRouter(
     prefix="/admin",
@@ -27,8 +33,11 @@ router = APIRouter(
     response_model=ProductCollection,
     operation_id="listInventoryProducts",
 )
-def list_inventory_products() -> ProductCollection:
-    raise NotImplementedError("Admin inventory endpoint is not implemented yet.")
+def list_inventory_products(
+    service: ProductService = Depends(get_product_service),
+) -> ProductCollection:
+    items = service.list_products()
+    return ProductCollection(items=items, totalItems=len(items))
 
 
 @router.post(
@@ -42,8 +51,9 @@ def create_product(
     idempotency_key: str = Header(
         ..., min_length=1, max_length=128, alias="Idempotency-Key"
     ),
+    service: ProductService = Depends(get_product_service),
 ) -> Product:
-    raise NotImplementedError("Admin inventory endpoint is not implemented yet.")
+    return service.create_product(request)
 
 
 @router.get(
@@ -51,8 +61,11 @@ def create_product(
     response_model=Product,
     operation_id="getInventoryProduct",
 )
-def get_inventory_product(product_id: UUID) -> Product:
-    raise NotImplementedError("Admin inventory endpoint is not implemented yet.")
+def get_inventory_product(
+    product_id: UUID,
+    service: ProductService = Depends(get_product_service),
+) -> Product:
+    return service.get_product(str(product_id))
 
 
 @router.put(
@@ -66,8 +79,9 @@ def update_product(
     idempotency_key: str = Header(
         ..., min_length=1, max_length=128, alias="Idempotency-Key"
     ),
+    service: ProductService = Depends(get_product_service),
 ) -> Product:
-    raise NotImplementedError("Admin inventory endpoint is not implemented yet.")
+    return service.update_product(str(product_id), request)
 
 
 @router.delete(
@@ -76,8 +90,12 @@ def update_product(
     response_class=Response,
     operation_id="deleteProduct",
 )
-def delete_product(product_id: UUID) -> Response:
-    raise NotImplementedError("Admin inventory endpoint is not implemented yet.")
+def delete_product(
+    product_id: UUID,
+    service: ProductService = Depends(get_product_service),
+) -> Response:
+    service.delete_product(str(product_id))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(
@@ -85,8 +103,11 @@ def delete_product(product_id: UUID) -> Response:
     response_model=CategoryCollection,
     operation_id="listAdminCategories",
 )
-def list_admin_categories() -> CategoryCollection:
-    raise NotImplementedError("Admin category endpoint is not implemented yet.")
+def list_admin_categories(
+    service: CategoryService = Depends(get_category_service),
+) -> CategoryCollection:
+    items = service.list_categories()
+    return CategoryCollection(items=items, totalItems=len(items))
 
 
 @router.post(
@@ -100,8 +121,9 @@ def create_category(
     idempotency_key: str = Header(
         ..., min_length=1, max_length=128, alias="Idempotency-Key"
     ),
+    service: CategoryService = Depends(get_category_service),
 ) -> Category:
-    raise NotImplementedError("Admin category endpoint is not implemented yet.")
+    return service.create_category(request)
 
 
 @router.delete(
@@ -110,5 +132,9 @@ def create_category(
     response_class=Response,
     operation_id="deleteCategory",
 )
-def delete_category(category_id: UUID) -> Response:
-    raise NotImplementedError("Admin category endpoint is not implemented yet.")
+def delete_category(
+    category_id: UUID,
+    service: CategoryService = Depends(get_category_service),
+) -> Response:
+    service.delete_category(str(category_id))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
