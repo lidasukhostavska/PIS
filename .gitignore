@@ -11,3 +11,5 @@ docs/generated-api-single/_sources/
 docs/generated-api-single/.doctrees/
 docs/generated-api-single/.buildinfo
 docs/generated-api-single/objects.inv
+
+logs/app.log

@@ -8,3 +8,7 @@
   2. Strict modular architecture (`api/`, `services/`, `repositories/`, `models/`, `core/`) verified with `git diff --check` and live OpenAPI contract validation.
   3. Automated structured JSON logging (`logs/app.log`) records all HTTP requests, domain state changes, auth denials, and error states without leaking secrets or SQL internals.
 - **Decision:** **GO** — Lab #5 implementation verified and approved for release.
+
+### Addendum 002 Update (2026-11-30)
+- Added controlled UI requirement `REQ-F-044` (`spec/addendum-002-web-ui.md`) and verification suite `tests/test_09_addendum_web_ui.py` (`TEST-009`).
+- Re-verified full test suite (`100% pass`) and updated `GATE-003` release tag.
