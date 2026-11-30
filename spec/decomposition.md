@@ -91,3 +91,47 @@ VERIFICATION-* + VALIDATION-001 + DOCUMENTATION-001
 | Feature implementation (`FEATURE-*`) | Mostly Agent (under Human oversight) | Agent generates implementation code for approved specs; student inspects high-risk logic (`REQ-F-014` expiration midnight rule, `REQ-F-040` optimistic locking, `REQ-F-041` Admin authorization). |
 | Verification (`VERIFICATION-*`) | Collaborative (Agent runs -> Human evaluates) | Agent runs test suites; student checks outputs, edge cases, and failure/conflict behavior. |
 | Intent validation, Traceability sign-off & Gate decisions (`GATE-*`, `PLAN-GATE`) | Human Only | Final approval, `GO` / `REVISE` gate decisions, and risk sign-off are never delegated to the agent. |
+
+## Controlled Addendum Work Units
+
+These tickets extend the original decomposition for the controlled requirements
+in Addenda 001 and 002. They do not add functionality beyond those addenda.
+
+| Ticket ID / Key | Title | Type | Covered Requirements | Brief Description |
+|---|---|---|---|---|
+| `SPEC-007` | Specify expiring-soon inventory behavior | `type:specification` | REQ-F-043 | Specify Admin-only `daysUntilExpiration` and the inclusive `expiringWithinDays` filter. |
+| `SPEC-008` | Specify the lightweight Web UI | `type:specification` | REQ-F-044 | Specify the public static interface and its use of existing Guest and Admin REST operations. |
+| `TEST-008` | Verify expiring-soon behavior | `type:test` | REQ-F-043 | Cover local-calendar remaining days, expiration-window filtering, invalid bounds, and Guest field exclusion. |
+| `TEST-009` | Verify the public Web UI | `type:test` | REQ-F-044 | Cover public HTML routes, required Guest/Admin bindings, and absence of embedded credentials. |
+| `FEATURE-007` | Implement expiring-soon inventory behavior | `type:feature` | REQ-F-043 | Implement the Admin computed field and bounded inventory filter. |
+| `FEATURE-008` | Implement the static Web UI | `type:feature` | REQ-F-044 | Implement the Guest and Admin interface using only the existing REST API. |
+| `VERIFICATION-004` | Verify controlled addenda | `type:verification` | REQ-F-043–REQ-F-044 | Execute TEST-008 and TEST-009 and inspect the Addendum 001/002 contract boundaries. |
+| `DOCUMENTATION-002` | Document operational and user workflows | `type:documentation` | REQ-F-043–REQ-F-044 | Maintain the deployment, REST, end-user, and generated API documentation. |
+
+### Traceability Ticket Aliases
+
+The matrix uses `T-*` aliases as compact requirement-domain group keys. Each
+alias resolves to the existing SDD ticket IDs listed here; the SDD ticket IDs
+remain authoritative for planning and execution.
+
+| Matrix Alias | Requirement Area | Existing Decomposition Tickets |
+|---|---|---|
+| `T-001` | Product lifecycle, validation, expiration, and modification metadata | `SPEC-001`, `TEST-001`, `FEATURE-001`, `VERIFICATION-001`, `DOCUMENTATION-001` |
+| `T-002` | Stock-status calculation and consistency | `SPEC-002`, `TEST-002`, `FEATURE-002`, `VERIFICATION-001` |
+| `T-003` | Category lifecycle and constraints | `SPEC-003`, `TEST-003`, `FEATURE-003`, `VERIFICATION-003`, `DOCUMENTATION-001` |
+| `T-004` | Guest catalog, filtering, empty states, sorting, and pagination | `SPEC-004`, `TEST-004`, `FEATURE-004`, `VERIFICATION-002`, `DOCUMENTATION-001` |
+| `T-005` | Guest/Admin access boundary and excluded scope | `SPEC-005`, `TEST-005`, `FEATURE-005`, `VERIFICATION-003`, `DOCUMENTATION-001` |
+| `T-006` | Persistence failures, atomicity, and concurrency | `SPEC-006`, `TEST-006`, `FEATURE-006`, `VERIFICATION-003`, `DOCUMENTATION-001` |
+| `T-007` | Addendum 001 expiring-soon behavior | `SPEC-007`, `TEST-008`, `FEATURE-007`, `VERIFICATION-004`, `DOCUMENTATION-002` |
+| `T-008` | Addendum 002 Web UI | `SPEC-008`, `TEST-009`, `FEATURE-008`, `VERIFICATION-004`, `DOCUMENTATION-002` |
+
+### Addendum Dependencies
+
+| Dependent Ticket | Depends On | Dependency Reason |
+|---|---|---|
+| `TEST-008` | `SPEC-007` | Acceptance tests follow the approved expiring-soon contract. |
+| `FEATURE-007` | `SPEC-007`, `TEST-008`, `GATE-001` | Implementation follows the controlled requirement and its tests. |
+| `TEST-009` | `SPEC-008` | UI acceptance tests follow the approved Web UI contract. |
+| `FEATURE-008` | `SPEC-008`, `TEST-009`, `FEATURE-004`, `FEATURE-005`, `GATE-001` | UI behavior depends on the existing catalog and Admin authorization. |
+| `VERIFICATION-004` | `FEATURE-007`, `FEATURE-008`, `TEST-008`, `TEST-009`, `GATE-002` | Addendum verification requires both implementations and test suites. |
+| `DOCUMENTATION-002` | `SPEC-007`, `SPEC-008`, `FEATURE-007`, `FEATURE-008` | User-facing and API documentation must match the implemented addenda. |
