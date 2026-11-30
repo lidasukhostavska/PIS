@@ -1,3 +1,5 @@
+"""Business rules for product validation and inventory lifecycle operations."""
+
 from __future__ import annotations
 
 import logging
@@ -31,11 +33,19 @@ from src.repositories.product_repo import ProductRepository
 
 
 class ProductService:
+    """Validate product changes and derive inventory state consistently."""
+
     def __init__(
         self,
         repository: ProductRepository,
         settings: Settings | None = None,
     ) -> None:
+        """Create a product service with timezone-aware behavior.
+
+        Args:
+            repository: Persistence adapter for product records.
+            settings: Optional runtime settings for timezone and database use.
+        """
         self.repository = repository
         self.settings = settings or Settings()
         self._timezone = ZoneInfo(self.settings.system_timezone)
@@ -44,6 +54,15 @@ class ProductService:
         self,
         expiring_within_days: int | None = None,
     ) -> list[Product]:
+        """List inventory products, optionally filtered by expiration window.
+
+        Args:
+            expiring_within_days: Inclusive maximum days to expiration, from 0
+                through 365, or ``None`` to include the full inventory.
+
+        Returns:
+            Products with expiration and remaining-days state evaluated locally.
+        """
         now = datetime.now(self._timezone)
         expiration_date_range = None
         if expiring_within_days is not None:
@@ -68,6 +87,17 @@ class ProductService:
         ]
 
     def get_product(self, product_id: str) -> Product:
+        """Retrieve an Admin product with current computed expiration state.
+
+        Args:
+            product_id: Identifier of the product to retrieve.
+
+        Returns:
+            The stored product with computed expiration fields.
+
+        Raises:
+            ApiErrorException: If the product does not exist.
+        """
         try:
             return self._with_expiration(self.repository.get_product(product_id))
         except ProductNotFoundError:
@@ -78,11 +108,22 @@ class ProductService:
         request: ProductCreateRequest,
         idempotency_key: str,
     ) -> Product:
+        """Validate, persist, and return a new inventory product.
+
+        Args:
+            request: Product fields submitted by the Admin.
+            idempotency_key: Request key used to prevent duplicate creation.
+
+        Returns:
+            The created product with calculated stock and expiration state.
+
+        Raises:
+            ApiErrorException: If validation, category lookup, or idempotency
+                checks reject the request.
+        """
         key = normalize_idempotency_key(idempotency_key)
         normalized_name = self._validated_name(request.name)
-        normalized_request = request.model_copy(
-            update={"name": normalized_name}
-        )
+        normalized_request = request.model_copy(update={"name": normalized_name})
         stock_status = self._stock_status(request.quantity_in_stock)
         try:
             product, replayed = self.repository.create_product(
@@ -115,6 +156,20 @@ class ProductService:
         request: ProductUpdateRequest,
         idempotency_key: str,
     ) -> Product:
+        """Apply a version-checked product update and recalculate stock state.
+
+        Args:
+            product_id: Identifier of the inventory product to update.
+            request: New product values and the Admin's observed version.
+            idempotency_key: Request key used to prevent duplicate updates.
+
+        Returns:
+            The updated product with a new version and modification timestamp.
+
+        Raises:
+            ApiErrorException: If validation fails, the product/category is
+                missing, the version is stale, or the key conflicts.
+        """
         key = normalize_idempotency_key(idempotency_key)
         normalized_name = self._validated_name(request.name)
         normalized_request = request.model_copy(update={"name": normalized_name})
@@ -146,8 +201,7 @@ class ProductService:
         stock_status = self._stock_status(request.quantity_in_stock)
         last_modified = max(
             datetime.now(timezone.utc),
-            current.last_modified.astimezone(timezone.utc)
-            + timedelta(microseconds=1),
+            current.last_modified.astimezone(timezone.utc) + timedelta(microseconds=1),
         )
         try:
             updated, replayed = self.repository.update_product(
@@ -197,6 +251,14 @@ class ProductService:
         return self._with_expiration(updated)
 
     def delete_product(self, product_id: str) -> None:
+        """Permanently remove a product from inventory.
+
+        Args:
+            product_id: Identifier of the product to delete.
+
+        Raises:
+            ApiErrorException: If the product no longer exists.
+        """
         try:
             self.repository.delete_product(product_id)
         except ProductNotFoundError:
@@ -224,7 +286,7 @@ class ProductService:
         if quantity == 0:
             return StockStatus.OUT_OF_STOCK
         if quantity <= 10:
-            return StockStatus.RUNNING_LOW
+            return StockStatus.LOW_STOCK
         return StockStatus.AVAILABLE
 
     def _with_expiration(
@@ -263,6 +325,14 @@ class ProductService:
         )
 
     def evaluate_expiration(self, product: Product) -> Product:
+        """Return a product copy with expiration fields evaluated for today.
+
+        Args:
+            product: Stored product whose local expiration state may be stale.
+
+        Returns:
+            A copy with ``expired`` and ``days_until_expiration`` recomputed.
+        """
         return self._with_expiration(product)
 
     @staticmethod

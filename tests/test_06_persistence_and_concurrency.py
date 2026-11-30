@@ -102,13 +102,9 @@ def test_identical_product_idempotency_replay_returns_original_without_duplicate
     assert len(inventory.json()["items"]) == 1
 
     different_body = {**body, "name": "Different Body"}
-    conflict = client.post(
-        "/admin/products", json=different_body, headers=headers
-    )
+    conflict = client.post("/admin/products", json=different_body, headers=headers)
     assert_api_error(conflict, 409, "IDEMPOTENCY_KEY_REUSE")
-    current = client.get(
-        f"/admin/products/{first.json()['id']}", headers=admin_headers
-    )
+    current = client.get(f"/admin/products/{first.json()['id']}", headers=admin_headers)
     assert current.status_code == 200, current.text
     assert current.json()["name"] == "Idempotent Product"
 
@@ -206,9 +202,7 @@ def test_product_deleted_by_another_session_cannot_be_updated_or_restored(
             json=_update_body(product, quantityInStock=7),
             headers=write_headers(),
         )
-        error = assert_api_error(
-            stale_update, 404, "PRODUCT_NOT_FOUND"
-        )
+        error = assert_api_error(stale_update, 404, "PRODUCT_NOT_FOUND")
         assert error["detail"] == (
             "Product no longer exists. Refresh the inventory and try again."
         )
@@ -231,9 +225,7 @@ def test_sqlite_persistence_failure_is_safe_and_preserves_committed_state(
 ):
     category_response = post_category()
     assert category_response.status_code == 201, category_response.text
-    created = post_product(
-        category_response.json()["id"], {"quantityInStock": 8}
-    )
+    created = post_product(category_response.json()["id"], {"quantityInStock": 8})
     assert created.status_code == 201, created.text
     product = created.json()
 
@@ -248,16 +240,12 @@ def test_sqlite_persistence_failure_is_safe_and_preserves_committed_state(
             headers=write_headers(),
         )
 
-    error = assert_api_error(
-        failed_update, 503, "PERSISTENCE_UNAVAILABLE"
-    )
+    error = assert_api_error(failed_update, 503, "PERSISTENCE_UNAVAILABLE")
     assert "not saved" in error["detail"].casefold()
     assert "simulated private SQL failure" not in failed_update.text
     assert "OperationalError" not in failed_update.text
     assert "traceback" not in failed_update.text.casefold()
 
-    persisted = client.get(
-        f"/admin/products/{product['id']}", headers=admin_headers
-    )
+    persisted = client.get(f"/admin/products/{product['id']}", headers=admin_headers)
     assert persisted.status_code == 200, persisted.text
     assert persisted.json() == product

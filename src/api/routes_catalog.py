@@ -1,3 +1,5 @@
+"""Unauthenticated Guest endpoints for catalog products and categories."""
+
 from __future__ import annotations
 
 from uuid import UUID
@@ -51,6 +53,21 @@ def list_catalog_products(
     ),
     service: CatalogService = Depends(get_catalog_service),
 ) -> CatalogPage:
+    """Return a filtered, sorted, and paginated public product catalog.
+
+    Args:
+        page: One-based page number.
+        page_size: Page size, constrained to at most 20.
+        category_id: Optional category filter.
+        stock_status: Optional calculated stock-status filter.
+        sort: Product-name or price ordering.
+        search: Optional case-insensitive product-name substring.
+        snapshot_token: Existing result token used during page navigation.
+        service: Injected catalog business service.
+
+    Returns:
+        A catalog page that excludes expired products and Admin-only fields.
+    """
     return service.list_products(
         page=page,
         page_size=page_size,
@@ -72,4 +89,12 @@ def list_catalog_products(
 def list_catalog_categories(
     service: CatalogService = Depends(get_catalog_service),
 ) -> CategoryCollection:
+    """Return categories available for Guest catalog filtering.
+
+    Args:
+        service: Injected catalog business service.
+
+    Returns:
+        All categories and their total count.
+    """
     return service.list_categories()

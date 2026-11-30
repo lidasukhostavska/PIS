@@ -33,9 +33,7 @@ def test_quantity_update_recalculates_stock_status_immediately_and_persists(
 ):
     category_response = post_category()
     assert category_response.status_code == 201, category_response.text
-    created = post_product(
-        category_response.json()["id"], {"quantityInStock": 11}
-    )
+    created = post_product(category_response.json()["id"], {"quantityInStock": 11})
     assert created.status_code == 201, created.text
     product = created.json()
     assert product["stockStatus"] == "Available"
@@ -57,9 +55,7 @@ def test_quantity_update_recalculates_stock_status_immediately_and_persists(
     assert response.json()["stockStatus"] == "Running Low"
     assert response.json()["quantityInStock"] == 10
 
-    persisted = client.get(
-        f"/admin/products/{product['id']}", headers=admin_headers
-    )
+    persisted = client.get(f"/admin/products/{product['id']}", headers=admin_headers)
     assert persisted.status_code == 200, persisted.text
     assert persisted.json()["stockStatus"] == "Running Low"
     assert persisted.json()["quantityInStock"] == 10

@@ -1,3 +1,5 @@
+"""FastAPI dependencies for Admin authorization and service construction."""
+
 from __future__ import annotations
 
 import hmac
@@ -24,6 +26,15 @@ def require_admin(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(admin_bearer),
 ) -> None:
+    """Require a valid configured bearer token for Admin operations.
+
+    Args:
+        request: Current request, including application settings.
+        credentials: Optional bearer credentials parsed by FastAPI.
+
+    Raises:
+        HTTPException: If credentials are missing or do not match the token.
+    """
     configured_token = request.app.state.settings.admin_bearer_token
     valid_token = (
         configured_token is not None
@@ -39,16 +50,40 @@ def require_admin(
 
 
 def get_category_service(request: Request) -> CategoryService:
+    """Construct the category service for the current application settings.
+
+    Args:
+        request: Current request with application configuration.
+
+    Returns:
+        A category service backed by the configured SQLite database.
+    """
     settings: Settings = request.app.state.settings
     return CategoryService(CategoryRepository(settings))
 
 
 def get_product_service(request: Request) -> ProductService:
+    """Construct the product service for the current application settings.
+
+    Args:
+        request: Current request with application configuration.
+
+    Returns:
+        A product service backed by the configured SQLite database.
+    """
     settings: Settings = request.app.state.settings
     return ProductService(ProductRepository(settings), settings)
 
 
 def get_catalog_service(request: Request) -> CatalogService:
+    """Construct the catalog service and its required domain services.
+
+    Args:
+        request: Current request with application configuration.
+
+    Returns:
+        A catalog service with product, category, and snapshot dependencies.
+    """
     settings: Settings = request.app.state.settings
     return CatalogService(
         get_product_service(request),

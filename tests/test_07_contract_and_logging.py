@@ -13,7 +13,6 @@ import yaml
 
 from src.core.logger import get_logger
 
-
 _HTTP_METHODS = {"get", "post", "put", "patch", "delete", "options", "head"}
 _SUCCESS_STATUSES = {"200", "201", "202", "204"}
 _SCHEMA_ATTRIBUTES = (
@@ -56,7 +55,10 @@ def _all_parameters(
     operation: dict[str, Any],
 ) -> dict[tuple[str, str], dict[str, Any]]:
     parameters: dict[tuple[str, str], dict[str, Any]] = {}
-    for parameter in [*path_item.get("parameters", []), *operation.get("parameters", [])]:
+    for parameter in [
+        *path_item.get("parameters", []),
+        *operation.get("parameters", []),
+    ]:
         resolved = _resolve(document, parameter)
         parameters[(resolved["name"], resolved["in"])] = resolved
     return parameters
@@ -105,9 +107,7 @@ def test_live_openapi_matches_paths_operations_and_request_contract(
     for path, contract_path_item in expected_paths.items():
         live_path_item = live_rest_paths[path]
         expected_methods = {
-            method
-            for method in contract_path_item
-            if method in _HTTP_METHODS
+            method for method in contract_path_item if method in _HTTP_METHODS
         }
         live_methods = {method for method in live_path_item if method in _HTTP_METHODS}
         assert live_methods == expected_methods
@@ -152,7 +152,9 @@ def test_live_openapi_matches_paths_operations_and_request_contract(
                     live_scheme = live["components"]["securitySchemes"][scheme_name]
                     for attribute in ("type", "scheme", "bearerFormat"):
                         if attribute in expected_scheme:
-                            assert live_scheme.get(attribute) == expected_scheme[attribute]
+                            assert (
+                                live_scheme.get(attribute) == expected_scheme[attribute]
+                            )
 
             for status, contract_response in expected_responses.items():
                 expected_response = _resolve(api_contract, contract_response)
@@ -169,10 +171,10 @@ def test_live_openapi_matches_paths_operations_and_request_contract(
                     )
                 if status in _SUCCESS_STATUSES:
                     continue
-                expected_schema = expected_response["content"]["application/json"]["schema"]
-                actual_schema = live_response["content"][
-                    "application/json"
-                ]["schema"]
+                expected_schema = expected_response["content"]["application/json"][
+                    "schema"
+                ]
+                actual_schema = live_response["content"]["application/json"]["schema"]
                 assert expected_schema["$ref"].endswith("/ApiError")
                 assert actual_schema["$ref"].endswith("/ApiError")
 
@@ -204,16 +206,10 @@ def test_live_openapi_matches_paths_operations_and_request_contract(
     assert expected_days["readOnly"] is True
     assert live_days["readOnly"] is True
     assert expected_days["nullable"] is True
-    assert (
-        live_days.get("nullable") is True
-        or any(
-            alternative.get("type") == "null"
-            for alternative in live_days.get("anyOf", [])
-        )
+    assert live_days.get("nullable") is True or any(
+        alternative.get("type") == "null" for alternative in live_days.get("anyOf", [])
     )
-    expected_catalog_product = api_contract["components"]["schemas"][
-        "CatalogProduct"
-    ]
+    expected_catalog_product = api_contract["components"]["schemas"]["CatalogProduct"]
     live_catalog_product = live["components"]["schemas"]["CatalogProduct"]
     assert "daysUntilExpiration" not in expected_catalog_product["properties"]
     assert "daysUntilExpiration" not in live_catalog_product["properties"]
@@ -370,13 +366,10 @@ def test_crud_errors_and_catalog_actions_write_safe_structured_logs(
         if record["event"] == "inventory_expiring_soon_filter"
     )
     assert expiring_filter_log["metadata"]["expiring_within_days"] == 3
-    assert expiring_filter_log["metadata"]["filter_names"] == [
-        "expiringWithinDays"
-    ]
+    assert expiring_filter_log["metadata"]["filter_names"] == ["expiringWithinDays"]
     assert any(
         record["event"] == "validation_failure"
-        and "expiringWithinDays"
-        in record["metadata"].get("validation_fields", [])
+        and "expiringWithinDays" in record["metadata"].get("validation_fields", [])
         for record in records
     )
     assert any(

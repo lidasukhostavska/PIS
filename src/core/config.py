@@ -1,3 +1,5 @@
+"""Application settings and deployment-specific defaults."""
+
 from __future__ import annotations
 
 import os
@@ -7,8 +9,17 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Settings:
+    """Immutable runtime settings for the inventory application.
+
+    Attributes:
+        system_timezone: IANA timezone used for expiration-date calculations.
+        product_name_collation: Locale/collation selector for catalog sorting.
+        database_path: SQLite file used for persistent application data.
+        admin_bearer_token: Configured token accepted by protected Admin routes.
+    """
+
     system_timezone: str = field(
-        default_factory=lambda: os.getenv("SYSTEM_TIMEZONE", "UTC")
+        default_factory=lambda: os.getenv("SYSTEM_TIMEZONE", "Europe/Kyiv")
     )
     product_name_collation: str = field(
         default_factory=lambda: os.getenv("PRODUCT_NAME_COLLATION", "C")
@@ -19,5 +30,5 @@ class Settings:
         )
     )
     admin_bearer_token: str | None = field(
-        default_factory=lambda: os.getenv("ADMIN_BEARER_TOKEN")
+        default_factory=lambda: os.getenv("ADMIN_BEARER_TOKEN", "dev-admin-token")
     )

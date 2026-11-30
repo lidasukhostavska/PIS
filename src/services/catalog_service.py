@@ -1,3 +1,5 @@
+"""Business rules for public catalog filtering, sorting, and pagination."""
+
 from __future__ import annotations
 
 import hashlib
@@ -26,6 +28,8 @@ from src.services.product_service import ProductService
 
 
 class CatalogService:
+    """Build stable, filtered public catalog pages from eligible products."""
+
     def __init__(
         self,
         product_service: ProductService,
@@ -33,6 +37,14 @@ class CatalogService:
         repository: CatalogRepository,
         settings: Settings,
     ) -> None:
+        """Create a catalog service with its domain and persistence dependencies.
+
+        Args:
+            product_service: Service that retrieves and evaluates inventory.
+            category_service: Service that provides Guest category choices.
+            repository: Repository for snapshot persistence.
+            settings: Runtime settings controlling collation behavior.
+        """
         self.product_service = product_service
         self.category_service = category_service
         self.repository = repository
@@ -49,6 +61,23 @@ class CatalogService:
         search: str | None,
         snapshot_token: str | None,
     ) -> CatalogPage:
+        """Return one deterministic page of non-expired catalog products.
+
+        Args:
+            page: One-based page number.
+            page_size: Number of products per page, limited by the API to 20.
+            category_id: Optional category filter.
+            stock_status: Optional calculated stock-status filter.
+            sort: Requested name or price ordering.
+            search: Optional case-insensitive product-name substring.
+            snapshot_token: Token from the first page to preserve result order.
+
+        Returns:
+            A catalog page with applied filters and optional empty-state data.
+
+        Raises:
+            ApiErrorException: If the snapshot token does not match the query.
+        """
         normalized_search = search.strip() if search is not None else None
         if normalized_search == "":
             normalized_search = None
@@ -153,6 +182,11 @@ class CatalogService:
         )
 
     def list_categories(self) -> CategoryCollection:
+        """Return category choices available to Guest catalog filters.
+
+        Returns:
+            A collection containing all categories and its item count.
+        """
         categories = self.category_service.list_categories()
         return CategoryCollection(items=categories, totalItems=len(categories))
 
@@ -215,9 +249,7 @@ class CatalogService:
         query = {
             "pageSize": page_size,
             "categoryId": str(category_id) if category_id is not None else None,
-            "stockStatus": (
-                stock_status.value if stock_status is not None else None
-            ),
+            "stockStatus": (stock_status.value if stock_status is not None else None),
             "sort": sort.value,
             "search": search.casefold() if search is not None else None,
         }

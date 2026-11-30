@@ -52,12 +52,8 @@ def test_catalog_filters_by_category_and_stock_status(
     assert bakery.status_code == 201, bakery.text
     assert dairy.status_code == 201, dairy.text
 
-    bread = post_product(
-        bakery.json()["id"], {"name": "Bread", "quantityInStock": 12}
-    )
-    milk = post_product(
-        dairy.json()["id"], {"name": "Milk", "quantityInStock": 4}
-    )
+    bread = post_product(bakery.json()["id"], {"name": "Bread", "quantityInStock": 12})
+    milk = post_product(dairy.json()["id"], {"name": "Milk", "quantityInStock": 4})
     assert bread.status_code == 201, bread.text
     assert milk.status_code == 201, milk.text
 
@@ -78,22 +74,16 @@ def test_catalog_filters_by_category_and_stock_status(
     }
 
 
-def test_empty_filter_state_retains_selection_and_can_be_cleared(
-    client, post_category
-):
+def test_empty_filter_state_retains_selection_and_can_be_cleared(client, post_category):
     empty_category = post_category("No Products")
     assert empty_category.status_code == 201, empty_category.text
     category_id = empty_category.json()["id"]
 
-    filtered = client.get(
-        "/catalog/products", params={"categoryId": category_id}
-    )
+    filtered = client.get("/catalog/products", params={"categoryId": category_id})
     assert filtered.status_code == 200, filtered.text
     page = filtered.json()
     assert page["items"] == []
-    assert page["emptyState"]["message"] == (
-        "No products match the selected filters."
-    )
+    assert page["emptyState"]["message"] == ("No products match the selected filters.")
     assert page["emptyState"]["clearFiltersAvailable"] is True
     assert page["appliedFilters"]["categoryId"] == category_id
 
@@ -126,9 +116,7 @@ def test_expired_products_are_excluded_from_search_and_filtered_results(
         params={"search": "Apple", "categoryId": category_id},
     )
     assert searched.status_code == 200, searched.text
-    assert expired.json()["id"] not in {
-        item["id"] for item in searched.json()["items"]
-    }
+    assert expired.json()["id"] not in {item["id"] for item in searched.json()["items"]}
 
 
 def test_page_size_above_twenty_is_rejected(client, assert_api_error):
@@ -188,19 +176,16 @@ def test_catalog_pagination_keeps_filters_sort_and_snapshot_with_id_tie_breaking
     assert second_page["snapshotToken"] == first_page["snapshotToken"]
     assert second_page["appliedFilters"] == first_page["appliedFilters"]
 
-    result_ids = [
-        item["id"]
-        for item in first_page["items"] + second_page["items"]
-    ]
+    result_ids = [item["id"] for item in first_page["items"] + second_page["items"]]
     assert len(result_ids) == len(set(result_ids)) == 21
     assert set(result_ids) == set(created_ids)
     assert result_ids in (sorted(result_ids), sorted(result_ids, reverse=True))
 
     repeated = client.get("/catalog/products", params={**filters, "page": 1})
     assert repeated.status_code == 200, repeated.text
-    assert [
-        item["id"] for item in repeated.json()["items"]
-    ] == [item["id"] for item in first_page["items"]]
+    assert [item["id"] for item in repeated.json()["items"]] == [
+        item["id"] for item in first_page["items"]
+    ]
 
 
 @pytest.mark.parametrize(

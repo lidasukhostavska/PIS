@@ -1,3 +1,5 @@
+"""SQLite helpers for durable idempotency request and response records."""
+
 from __future__ import annotations
 
 import hashlib
@@ -10,6 +12,14 @@ from src.core.exceptions import IdempotencyKeyReuseError
 
 
 def canonical_request_hash(payload: BaseModel) -> str:
+    """Hash a normalized API request independently of JSON key order.
+
+    Args:
+        payload: Pydantic request model serialized with contract aliases.
+
+    Returns:
+        A SHA-256 digest of the canonical JSON representation.
+    """
     canonical = json.dumps(
         payload.model_dump(mode="json", by_alias=True),
         sort_keys=True,
@@ -25,6 +35,20 @@ def find_idempotent_response(
     idempotency_key: str,
     payload_hash: str,
 ) -> str | None:
+    """Find a previous response or detect conflicting reuse of its key.
+
+    Args:
+        connection: Active SQLite connection.
+        operation_scope: HTTP method and route scope for the request.
+        idempotency_key: Caller-provided key, stored only as a digest.
+        payload_hash: Canonical hash of the current request body.
+
+    Returns:
+        The previously stored response JSON, or ``None`` when not found.
+
+    Raises:
+        IdempotencyKeyReuseError: If the stored payload differs.
+    """
     key_hash = hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
     row = connection.execute(
         """
@@ -48,6 +72,15 @@ def save_idempotent_response(
     payload_hash: str,
     response_body: str,
 ) -> None:
+    """Save a request's original response within its write transaction.
+
+    Args:
+        connection: Active SQLite connection and transaction.
+        operation_scope: HTTP method and route scope for the request.
+        idempotency_key: Caller-provided key, stored only as a digest.
+        payload_hash: Canonical hash of the request body.
+        response_body: Serialized response to replay for an identical request.
+    """
     key_hash = hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
     connection.execute(
         """

@@ -1,9 +1,10 @@
+"""Reusable OpenAPI response definitions for API routes."""
+
 from __future__ import annotations
 
 from typing import Any
 
 from src.models.schemas import ApiError
-
 
 _ERROR_DESCRIPTIONS = {
     400: "Request validation failed; no data was written.",
@@ -16,6 +17,14 @@ _ERROR_DESCRIPTIONS = {
 
 
 def error_responses(*status_codes: int) -> dict[int, dict[str, Any]]:
+    """Describe standard API error models for selected status codes.
+
+    Args:
+        *status_codes: HTTP error statuses supported by a route.
+
+    Returns:
+        OpenAPI response metadata using the shared ``ApiError`` model.
+    """
     responses = {
         status_code: {
             "model": ApiError,
@@ -37,6 +46,15 @@ def created_resource_response(
     description: str,
     location_description: str,
 ) -> dict[str, Any]:
+    """Describe the Location header returned by a creation endpoint.
+
+    Args:
+        description: Summary of the successful creation response.
+        location_description: Meaning of the created-resource URI.
+
+    Returns:
+        OpenAPI response metadata for the HTTP 201 response.
+    """
     return {
         "description": description,
         "headers": {

@@ -1,3 +1,5 @@
+"""Factories for the API's stable, structured error responses."""
+
 from __future__ import annotations
 
 from src.core.exceptions import ApiErrorException
@@ -13,6 +15,19 @@ def build_api_error(
     errors: list[ValidationErrorItem] | None = None,
     affected_product_count: int | None = None,
 ) -> ApiError:
+    """Build an API error DTO with optional field or category details.
+
+    Args:
+        code: Stable machine-readable error code.
+        title: Short human-readable error title.
+        status: HTTP status associated with the error.
+        detail: Actionable explanation safe to return to the caller.
+        errors: Optional field-level validation issues.
+        affected_product_count: Number of products preventing category deletion.
+
+    Returns:
+        A validated ``ApiError`` response model.
+    """
     return ApiError(
         code=code,
         title=title,
@@ -24,6 +39,15 @@ def build_api_error(
 
 
 def validation_error(field: str, message: str) -> ApiErrorException:
+    """Create a field-specific HTTP 400 error.
+
+    Args:
+        field: API field that failed validation.
+        message: Safe explanation of the rejected value.
+
+    Returns:
+        An exception carrying the standard validation response.
+    """
     return ApiErrorException(
         build_api_error(
             "VALIDATION_ERROR",
@@ -36,6 +60,7 @@ def validation_error(field: str, message: str) -> ApiErrorException:
 
 
 def category_name_exists() -> ApiErrorException:
+    """Create the conflict raised for a duplicate category name."""
     return ApiErrorException(
         build_api_error(
             "CATEGORY_NAME_EXISTS",
@@ -47,6 +72,14 @@ def category_name_exists() -> ApiErrorException:
 
 
 def category_in_use(affected_product_count: int) -> ApiErrorException:
+    """Create the conflict raised when products still use a category.
+
+    Args:
+        affected_product_count: Number of products assigned to the category.
+
+    Returns:
+        An exception carrying the category-in-use response.
+    """
     return ApiErrorException(
         build_api_error(
             "CATEGORY_IN_USE",
@@ -59,6 +92,15 @@ def category_in_use(affected_product_count: int) -> ApiErrorException:
 
 
 def product_not_found(*, resource_lookup: bool = False) -> ApiErrorException:
+    """Create the appropriate not-found error for a product operation.
+
+    Args:
+        resource_lookup: Select the generic lookup error instead of the
+            concurrent-delete message used by mutation operations.
+
+    Returns:
+        An exception carrying the corresponding HTTP 404 response.
+    """
     if resource_lookup:
         return ApiErrorException(
             build_api_error(
@@ -79,6 +121,7 @@ def product_not_found(*, resource_lookup: bool = False) -> ApiErrorException:
 
 
 def resource_not_found() -> ApiErrorException:
+    """Create the generic HTTP 404 response for a missing resource."""
     return ApiErrorException(
         build_api_error(
             "RESOURCE_NOT_FOUND",
@@ -90,10 +133,12 @@ def resource_not_found() -> ApiErrorException:
 
 
 def category_not_found() -> ApiErrorException:
+    """Create the generic not-found response used for category references."""
     return resource_not_found()
 
 
 def version_conflict() -> ApiErrorException:
+    """Create the conflict returned for a stale optimistic-lock version."""
     return ApiErrorException(
         build_api_error(
             "VERSION_CONFLICT",
@@ -105,6 +150,7 @@ def version_conflict() -> ApiErrorException:
 
 
 def idempotency_key_reuse() -> ApiErrorException:
+    """Create the conflict returned when a key is reused for another payload."""
     return ApiErrorException(
         build_api_error(
             "IDEMPOTENCY_KEY_REUSE",
@@ -116,6 +162,11 @@ def idempotency_key_reuse() -> ApiErrorException:
 
 
 def persistence_unavailable() -> ApiError:
+    """Create a safe HTTP 503 response for an unavailable persistence layer.
+
+    Returns:
+        An error response that does not expose database or network internals.
+    """
     return build_api_error(
         "PERSISTENCE_UNAVAILABLE",
         "Update not saved",

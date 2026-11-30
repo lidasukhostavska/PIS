@@ -52,10 +52,13 @@ def test_category_names_are_unique_case_insensitively(
 
     categories = client.get("/admin/categories", headers=admin_headers)
     assert categories.status_code == 200, categories.text
-    assert sum(
-        category["name"].casefold() == "bakery"
-        for category in categories.json()["items"]
-    ) == 1
+    assert (
+        sum(
+            category["name"].casefold() == "bakery"
+            for category in categories.json()["items"]
+        )
+        == 1
+    )
 
 
 def test_concurrent_duplicate_category_creates_commit_at_most_one(
@@ -76,12 +79,8 @@ def test_concurrent_duplicate_category_creates_commit_at_most_one(
             )
 
         with ThreadPoolExecutor(max_workers=2) as executor:
-            first = executor.submit(
-                create, admin_a, "Bakery", str(uuid4())
-            )
-            second = executor.submit(
-                create, admin_b, " bakery ", str(uuid4())
-            )
+            first = executor.submit(create, admin_a, "Bakery", str(uuid4()))
+            second = executor.submit(create, admin_b, " bakery ", str(uuid4()))
             responses = [first.result(), second.result()]
 
         assert sorted(response.status_code for response in responses) == [201, 409]
@@ -123,9 +122,7 @@ def test_nonexistent_category_id_is_rejected_on_product_create_and_update(
         },
         headers=write_headers(),
     )
-    assert_api_error(
-        create_with_missing_category, 404, "RESOURCE_NOT_FOUND"
-    )
+    assert_api_error(create_with_missing_category, 404, "RESOURCE_NOT_FOUND")
 
     update_with_missing_category = {
         "name": "Changed Name",
@@ -142,9 +139,7 @@ def test_nonexistent_category_id_is_rejected_on_product_create_and_update(
     )
     assert_api_error(update_response, 404, "RESOURCE_NOT_FOUND")
 
-    current = client.get(
-        f"/admin/products/{product['id']}", headers=admin_headers
-    )
+    current = client.get(f"/admin/products/{product['id']}", headers=admin_headers)
     assert current.status_code == 200, current.text
     assert current.json() == product
     inventory = client.get("/admin/products", headers=admin_headers)
@@ -159,9 +154,7 @@ def test_unused_category_can_be_permanently_deleted(
     assert created.status_code == 201, created.text
     category_id = created.json()["id"]
 
-    deleted = client.delete(
-        f"/admin/categories/{category_id}", headers=admin_headers
-    )
+    deleted = client.delete(f"/admin/categories/{category_id}", headers=admin_headers)
     assert deleted.status_code == 204, deleted.text
 
     remaining = client.get("/admin/categories", headers=admin_headers)
@@ -185,9 +178,7 @@ def test_category_in_use_delete_reports_count_and_preserves_products(
     assert first.status_code == 201, first.text
     assert second.status_code == 201, second.text
 
-    conflict = client.delete(
-        f"/admin/categories/{category_id}", headers=admin_headers
-    )
+    conflict = client.delete(f"/admin/categories/{category_id}", headers=admin_headers)
     error = assert_api_error(conflict, 409, "CATEGORY_IN_USE")
     assert error["affectedProductCount"] == 2
 

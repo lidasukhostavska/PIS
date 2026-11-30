@@ -67,13 +67,12 @@ def test_admin_product_create_read_update_and_permanent_delete(
     assert updated.json()["quantityInStock"] == 8
     assert updated.json()["version"] == product["version"] + 1
 
-    deleted = client.delete(
-        f"/admin/products/{product_id}", headers=admin_headers
-    )
+    deleted = client.delete(f"/admin/products/{product_id}", headers=admin_headers)
     assert deleted.status_code == 204, deleted.text
-    assert client.get(
-        f"/admin/products/{product_id}", headers=admin_headers
-    ).status_code == 404
+    assert (
+        client.get(f"/admin/products/{product_id}", headers=admin_headers).status_code
+        == 404
+    )
     inventory = client.get("/admin/products", headers=admin_headers)
     assert all(item["id"] != product_id for item in inventory.json()["items"])
 
@@ -132,9 +131,7 @@ def test_minimum_valid_price_is_accepted(post_category, post_product):
     category_response = post_category()
     assert category_response.status_code == 201, category_response.text
 
-    response = post_product(
-        category_response.json()["id"], {"price": 0.01}
-    )
+    response = post_product(category_response.json()["id"], {"price": 0.01})
     assert response.status_code == 201, response.text
     assert response.json()["price"] == 0.01
 
@@ -203,9 +200,7 @@ def test_expiration_flag_changes_at_configured_local_midnight_without_editing(
     expiry_date = "2026-06-15"
 
     with client_factory(timezone) as client:
-        with time_machine.travel(
-            datetime(2026, 6, 15, 12, 0, tzinfo=zone), tick=False
-        ):
+        with time_machine.travel(datetime(2026, 6, 15, 12, 0, tzinfo=zone), tick=False):
             category_response = client.post(
                 "/admin/categories",
                 json={"name": "Perishables"},
@@ -239,9 +234,7 @@ def test_expiration_flag_changes_at_configured_local_midnight_without_editing(
             assert before_boundary.status_code == 200, before_boundary.text
             assert before_boundary.json()["expired"] is False
 
-        with time_machine.travel(
-            datetime(2026, 6, 16, 0, 0, tzinfo=zone), tick=False
-        ):
+        with time_machine.travel(datetime(2026, 6, 16, 0, 0, tzinfo=zone), tick=False):
             at_boundary = client.get(
                 f"/admin/products/{product_id}",
                 headers={"Authorization": "Bearer test-admin-token"},
@@ -260,9 +253,7 @@ def test_expiration_flag_changes_at_configured_local_midnight_without_editing(
                 },
             )
             assert catalog.status_code == 200, catalog.text
-            assert product_id not in {
-                item["id"] for item in catalog.json()["items"]
-            }
+            assert product_id not in {item["id"] for item in catalog.json()["items"]}
 
 
 def test_expiration_date_null_clears_expired_flag(

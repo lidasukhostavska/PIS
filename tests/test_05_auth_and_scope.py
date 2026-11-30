@@ -6,7 +6,6 @@ from uuid import uuid4
 
 import pytest
 
-
 ADMIN_OPERATIONS = [
     ("GET", "/admin/products"),
     ("POST", "/admin/products"),
@@ -56,9 +55,11 @@ def test_all_admin_operations_reject_unauthenticated_guests(
     }
     if method == "PUT":
         product_body["version"] = 1
-    body = product_body if path.endswith("/products") or method == "PUT" else {
-        "name": "Unauthorized Category"
-    }
+    body = (
+        product_body
+        if path.endswith("/products") or method == "PUT"
+        else {"name": "Unauthorized Category"}
+    )
     response = client.request(
         method,
         path,

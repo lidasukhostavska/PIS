@@ -1,3 +1,5 @@
+"""FastAPI application factory and API-wide error/logging handlers."""
+
 from __future__ import annotations
 
 import logging
@@ -21,13 +23,26 @@ from src.core.errors import build_api_error, persistence_unavailable
 from src.core.exceptions import ApiErrorException, PersistenceUnavailableError
 from src.core.logger import configure_logger, log_event
 from src.models.schemas import ApiError, ValidationErrorItem
-from src.repositories.database import database_connection, initialize_schema, transaction
+from src.repositories.database import (
+    database_connection,
+    initialize_schema,
+    transaction,
+)
 
 
 def _error_response(
     error: ApiError,
     headers: dict[str, str] | None = None,
 ) -> JSONResponse:
+    """Serialize a structured API error using contract field aliases.
+
+    Args:
+        error: Validated error response model.
+        headers: Optional HTTP headers, such as ``WWW-Authenticate``.
+
+    Returns:
+        A JSON response with the error's status and contract representation.
+    """
     return JSONResponse(
         status_code=error.status,
         content=error.model_dump(mode="json", by_alias=True, exclude_none=True),
@@ -41,12 +56,32 @@ def _validation_field(location: tuple[Any, ...]) -> str:
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    """Create the application, routers, persistence lifecycle, and handlers.
+
+    Args:
+        settings: Optional settings override, useful for isolated environments.
+
+    Returns:
+        A configured FastAPI application.
+
+    Note:
+        Public UI routes are intentionally excluded from the REST OpenAPI
+        contract; all inventory and category endpoints remain Admin-protected.
+    """
     app_settings = settings or Settings()
     configure_logger()
     ui_file = Path(__file__).resolve().parents[1] / "static" / "index.html"
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
+        """Initialize the SQLite schema before serving requests.
+
+        Args:
+            _: FastAPI application being started.
+
+        Yields:
+            Control to the server after schema initialization.
+        """
         with database_connection(app_settings, "initialize_schema") as connection:
             with transaction(connection):
                 initialize_schema(connection)
@@ -65,12 +100,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/", include_in_schema=False)
     @app.get("/ui", include_in_schema=False)
     async def serve_web_ui() -> FileResponse:
+        """Serve the public static Guest and Admin browser interface."""
         return FileResponse(
             ui_file,
             media_type="text/html; charset=utf-8",
         )
 
     def contract_openapi() -> dict[str, Any]:
+        """Build the REST schema while removing framework-only responses.
+
+        Returns:
+            The OpenAPI document for the catalog and inventory API.
+        """
         if app.openapi_schema is not None:
             return app.openapi_schema
         schema = get_openapi(
@@ -119,7 +160,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     continue
                 operation["responses"].pop("422", None)
                 for parameter in operation.get("parameters", []):
-                    if parameter.get("name") == "sort" and parameter.get("in") == "query":
+                    if (
+                        parameter.get("name") == "sort"
+                        and parameter.get("in") == "query"
+                    ):
                         parameter["schema"]["default"] = "nameAsc"
         app.openapi_schema = schema
         return schema
@@ -127,9 +171,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.openapi = contract_openapi  # type: ignore[method-assign]
 
     @app.middleware("http")
-    async def request_response_logging(
-        request: Request, call_next: Any
-    ) -> Response:
+    async def request_response_logging(request: Request, call_next: Any) -> Response:
+        """Log request start and completion with safe HTTP metadata.
+
+        Args:
+            request: Incoming HTTP request.
+            call_next: FastAPI middleware continuation.
+
+        Returns:
+            The response produced by the downstream application.
+        """
         request_id = str(uuid4())
         request.state.request_id = request_id
         started = perf_counter()
@@ -148,7 +199,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return response
         finally:
             log_event(
-                logging.INFO if response is None or response.status_code < 400 else logging.WARNING,
+                logging.INFO
+                if response is None or response.status_code < 400
+                else logging.WARNING,
                 "response_completed",
                 component="http",
                 operation="response",
@@ -163,6 +216,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def handle_api_error(
         request: Request, exception: ApiErrorException
     ) -> JSONResponse:
+        """Convert a service-layer API error to its HTTP response.
+
+        Args:
+            request: Request that produced the error.
+            exception: Domain exception containing a structured API error.
+
+        Returns:
+            JSON response using the error's status and safe detail.
+        """
         error = exception.error
         if error.status in {400, 401, 403, 409, 503}:
             log_event(
@@ -182,6 +244,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def handle_request_validation_error(
         request: Request, exception: RequestValidationError
     ) -> JSONResponse:
+        """Translate FastAPI/Pydantic input errors into the API error schema.
+
+        Args:
+            request: Request containing invalid input.
+            exception: Framework validation details.
+
+        Returns:
+            HTTP 400 response with field-specific validation issues.
+        """
         validation_fields = [
             field
             for field in (
@@ -223,6 +294,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def handle_http_error(
         request: Request, exception: StarletteHTTPException
     ) -> JSONResponse:
+        """Translate known HTTP exceptions into safe API error responses.
+
+        Args:
+            request: Request that produced the HTTP exception.
+            exception: Framework exception with status and response headers.
+
+        Returns:
+            Standardized response for authorization and not-found failures.
+        """
         error_details = {
             401: (
                 "AUTHENTICATION_REQUIRED",
@@ -283,6 +363,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def handle_not_implemented(
         request: Request, exception: NotImplementedError
     ) -> JSONResponse:
+        """Return a safe HTTP 501 response for reserved unimplemented paths.
+
+        Args:
+            request: Request that reached an unimplemented path.
+            exception: Deliberately suppressed implementation exception.
+
+        Returns:
+            A generic HTTP 501 response without implementation details.
+        """
         del exception
         log_event(
             logging.INFO,
@@ -302,6 +391,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     def unavailable_response(request: Request) -> JSONResponse:
+        """Log and return the shared safe persistence-unavailable response.
+
+        Args:
+            request: Request whose persistence operation failed.
+
+        Returns:
+            A structured HTTP 503 response without SQLite internals.
+        """
         log_event(
             logging.ERROR,
             "persistence_unavailable",
@@ -319,6 +416,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def handle_persistence_unavailable(
         request: Request, exception: PersistenceUnavailableError
     ) -> JSONResponse:
+        """Handle repository-mapped persistence failures.
+
+        Args:
+            request: Request whose persistence operation failed.
+            exception: Safe application-level persistence exception.
+
+        Returns:
+            The standardized HTTP 503 response.
+        """
         del exception
         return unavailable_response(request)
 
@@ -326,6 +432,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def handle_persistence_error(
         request: Request, exception: sqlite3.Error
     ) -> JSONResponse:
+        """Handle any SQLite exception not mapped by a repository context.
+
+        Args:
+            request: Request whose persistence operation failed.
+            exception: SQLite exception, used only for safe type metadata.
+
+        Returns:
+            The standardized HTTP 503 response.
+        """
         log_event(
             logging.ERROR,
             "persistence_error",
@@ -347,4 +462,5 @@ app = create_app()
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("src.main:app", host="127.0.0.1", port=8000, reload=True)

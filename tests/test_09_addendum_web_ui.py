@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-
 UI_PATHS = ("/", "/ui")
 REQUIRED_UI_BINDINGS = (
     "Guest Catalog",

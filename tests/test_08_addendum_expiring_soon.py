@@ -60,9 +60,7 @@ def test_days_until_expiration_uses_configured_local_calendar_date(
     timezone = "Europe/Kyiv"
     zone = ZoneInfo(timezone)
     with client_factory(timezone) as client:
-        with time_machine.travel(
-            datetime(2026, 6, 12, 10, 0, tzinfo=zone), tick=False
-        ):
+        with time_machine.travel(datetime(2026, 6, 12, 10, 0, tzinfo=zone), tick=False):
             category = client.post(
                 "/admin/categories",
                 json={"name": "Perishables"},
@@ -80,9 +78,7 @@ def test_days_until_expiration_uses_configured_local_calendar_date(
             product_id = created.json()["id"]
             assert created.json().get("daysUntilExpiration") == 3
 
-        with time_machine.travel(
-            datetime(2026, 6, 15, 12, 0, tzinfo=zone), tick=False
-        ):
+        with time_machine.travel(datetime(2026, 6, 15, 12, 0, tzinfo=zone), tick=False):
             on_expiration_date = client.get(
                 f"/admin/products/{product_id}",
                 headers={"Authorization": "Bearer test-admin-token"},
@@ -90,9 +86,7 @@ def test_days_until_expiration_uses_configured_local_calendar_date(
             assert on_expiration_date.status_code == 200, on_expiration_date.text
             assert on_expiration_date.json().get("daysUntilExpiration") == 0
 
-        with time_machine.travel(
-            datetime(2026, 6, 16, 0, 0, tzinfo=zone), tick=False
-        ):
+        with time_machine.travel(datetime(2026, 6, 16, 0, 0, tzinfo=zone), tick=False):
             after_midnight = client.get(
                 f"/admin/products/{product_id}",
                 headers={"Authorization": "Bearer test-admin-token"},
@@ -107,9 +101,7 @@ def test_admin_expiring_within_filter_includes_only_eligible_products(
     timezone = "Europe/Kyiv"
     zone = ZoneInfo(timezone)
     with client_factory(timezone) as client:
-        with time_machine.travel(
-            datetime(2026, 6, 12, 10, 0, tzinfo=zone), tick=False
-        ):
+        with time_machine.travel(datetime(2026, 6, 12, 10, 0, tzinfo=zone), tick=False):
             category = client.post(
                 "/admin/categories",
                 json={"name": "Dated Goods"},
@@ -170,9 +162,7 @@ def test_admin_expiring_within_filter_includes_only_eligible_products(
             items = response.json()["items"]
             actual_ids = {item["id"] for item in items}
             assert actual_ids == expected_ids
-            days_by_id = {
-                item["id"]: item["daysUntilExpiration"] for item in items
-            }
+            days_by_id = {item["id"]: item["daysUntilExpiration"] for item in items}
             assert days_by_id == {
                 products["today"].json()["id"]: 0,
                 products["three_days"].json()["id"]: 3,

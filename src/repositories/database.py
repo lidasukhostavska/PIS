@@ -1,3 +1,5 @@
+"""SQLite connection lifecycle, transaction, and schema utilities."""
+
 from __future__ import annotations
 
 import logging
@@ -16,6 +18,19 @@ def get_connection(
     *,
     settings: Settings | None = None,
 ) -> sqlite3.Connection:
+    """Open a configured SQLite connection with integrity pragmas enabled.
+
+    Args:
+        database_path: Explicit database file path, if supplied.
+        settings: Application settings used when no explicit path is supplied.
+
+    Returns:
+        An open SQLite connection with row mappings and foreign keys enabled.
+
+    Raises:
+        sqlite3.Error: If SQLite cannot open or configure the database.
+        OSError: If the database directory cannot be created.
+    """
     path = database_path or (settings or Settings()).database_path
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=5.0)
@@ -34,6 +49,18 @@ def database_connection(
     settings: Settings,
     operation: str,
 ) -> Generator[sqlite3.Connection, None, None]:
+    """Yield a connection and map low-level persistence failures safely.
+
+    Args:
+        settings: Runtime settings identifying the database file.
+        operation: Safe operation name used for structured error logging.
+
+    Yields:
+        An open SQLite connection, closed when the context exits.
+
+    Raises:
+        PersistenceUnavailableError: If opening or using SQLite fails.
+    """
     connection: sqlite3.Connection | None = None
     try:
         connection = get_connection(settings=settings)
@@ -54,6 +81,17 @@ def database_connection(
 
 @contextmanager
 def transaction(connection: sqlite3.Connection) -> Generator[None, None, None]:
+    """Commit a complete unit of work or roll it back on any failure.
+
+    Args:
+        connection: Open SQLite connection participating in the transaction.
+
+    Yields:
+        Control to the caller while the transaction is active.
+
+    Raises:
+        BaseException: Re-raised after the active transaction is rolled back.
+    """
     connection.execute("BEGIN IMMEDIATE")
     try:
         yield
@@ -64,6 +102,15 @@ def transaction(connection: sqlite3.Connection) -> Generator[None, None, None]:
 
 
 def initialize_schema(connection: sqlite3.Connection) -> None:
+    """Create inventory, category, idempotency, and snapshot tables.
+
+    Args:
+        connection: Connection on which schema creation should run.
+
+    Note:
+        Constraints enforce category references, valid quantities, and the
+        SRS stock-status vocabulary at the persistence boundary.
+    """
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS categories (

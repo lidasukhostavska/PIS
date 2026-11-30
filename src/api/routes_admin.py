@@ -1,3 +1,5 @@
+"""Authenticated Admin endpoints for inventory and category management."""
+
 from __future__ import annotations
 
 from uuid import UUID
@@ -44,6 +46,15 @@ def list_inventory_products(
     ),
     service: ProductService = Depends(get_product_service),
 ) -> ProductCollection:
+    """List inventory products, optionally limited to an expiration window.
+
+    Args:
+        expiring_within_days: Optional inclusive day range from 0 to 365.
+        service: Injected product business service.
+
+    Returns:
+        The matching products and their total count.
+    """
     items = service.list_products(expiring_within_days)
     return ProductCollection(items=items, totalItems=len(items))
 
@@ -68,6 +79,16 @@ def create_product(
     ),
     service: ProductService = Depends(get_product_service),
 ) -> Product:
+    """Create a product using the required idempotency key.
+
+    Args:
+        request: Validated product creation fields.
+        idempotency_key: Client key used to prevent duplicate writes.
+        service: Injected product business service.
+
+    Returns:
+        The created product.
+    """
     return service.create_product(request, idempotency_key)
 
 
@@ -81,6 +102,15 @@ def get_inventory_product(
     product_id: UUID = Path(alias="productId"),
     service: ProductService = Depends(get_product_service),
 ) -> Product:
+    """Retrieve one product for the authenticated Admin inventory view.
+
+    Args:
+        product_id: Product identifier from the route.
+        service: Injected product business service.
+
+    Returns:
+        The product with computed expiration and modification metadata.
+    """
     return service.get_product(str(product_id))
 
 
@@ -98,6 +128,17 @@ def update_product(
     ),
     service: ProductService = Depends(get_product_service),
 ) -> Product:
+    """Update a product using optimistic locking and idempotent replay.
+
+    Args:
+        request: Validated fields and current product version.
+        product_id: Product identifier from the route.
+        idempotency_key: Client key used to prevent duplicate writes.
+        service: Injected product business service.
+
+    Returns:
+        The updated product.
+    """
     return service.update_product(
         str(product_id),
         request,
@@ -116,6 +157,15 @@ def delete_product(
     product_id: UUID = Path(alias="productId"),
     service: ProductService = Depends(get_product_service),
 ) -> Response:
+    """Permanently delete one product from the inventory.
+
+    Args:
+        product_id: Product identifier from the route.
+        service: Injected product business service.
+
+    Returns:
+        An empty HTTP 204 response after successful deletion.
+    """
     service.delete_product(str(product_id))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -129,6 +179,14 @@ def delete_product(
 def list_admin_categories(
     service: CategoryService = Depends(get_category_service),
 ) -> CategoryCollection:
+    """List categories for the Admin inventory interface.
+
+    Args:
+        service: Injected category business service.
+
+    Returns:
+        All categories and their total count.
+    """
     items = service.list_categories()
     return CategoryCollection(items=items, totalItems=len(items))
 
@@ -153,6 +211,16 @@ def create_category(
     ),
     service: CategoryService = Depends(get_category_service),
 ) -> Category:
+    """Create a category using the required idempotency key.
+
+    Args:
+        request: Validated category creation fields.
+        idempotency_key: Client key used to prevent duplicate writes.
+        service: Injected category business service.
+
+    Returns:
+        The created category.
+    """
     return service.create_category(request, idempotency_key)
 
 
@@ -167,5 +235,14 @@ def delete_category(
     category_id: UUID = Path(alias="categoryId"),
     service: CategoryService = Depends(get_category_service),
 ) -> Response:
+    """Delete an unused category.
+
+    Args:
+        category_id: Category identifier from the route.
+        service: Injected category business service.
+
+    Returns:
+        An empty HTTP 204 response after successful deletion.
+    """
     service.delete_category(str(category_id))
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -1,3 +1,5 @@
+"""SQLite persistence operations for products and inventory updates."""
+
 from __future__ import annotations
 
 import sqlite3
@@ -26,6 +28,8 @@ from src.repositories.idempotency_repo import (
 
 
 class ProductRepository:
+    """Persist product records with atomic validation and version checks."""
+
     _product_select = """
         SELECT p.*, c.name AS category_name
         FROM products AS p
@@ -33,6 +37,11 @@ class ProductRepository:
     """
 
     def __init__(self, settings: Settings | None = None) -> None:
+        """Create a product repository.
+
+        Args:
+            settings: Runtime settings selecting the SQLite database.
+        """
         self.settings = settings or Settings()
 
     def list_products(
@@ -40,6 +49,14 @@ class ProductRepository:
         *,
         expiration_date_range: tuple[date, date] | None = None,
     ) -> list[Product]:
+        """Return products, optionally limited to an inclusive date range.
+
+        Args:
+            expiration_date_range: Inclusive lower and upper expiration dates.
+
+        Returns:
+            Stored products joined with their category names.
+        """
         with database_connection(self.settings, "list_products") as connection:
             query = self._product_select
             parameters: tuple[str, ...] = ()
@@ -54,6 +71,17 @@ class ProductRepository:
             return [self._to_product(row) for row in rows]
 
     def get_product(self, product_id: str) -> Product:
+        """Retrieve one product with its associated category.
+
+        Args:
+            product_id: Identifier of the product to retrieve.
+
+        Returns:
+            The stored product record.
+
+        Raises:
+            ProductNotFoundError: If no product has the supplied identifier.
+        """
         with database_connection(self.settings, "get_product") as connection:
             row = connection.execute(
                 f"{self._product_select} WHERE p.id = ?",
@@ -70,6 +98,22 @@ class ProductRepository:
         last_modified: datetime,
         idempotency_key: str,
     ) -> tuple[Product, bool]:
+        """Create a product and store its idempotent response atomically.
+
+        Args:
+            request: Validated product attributes.
+            stock_status: Calculated status corresponding to its quantity.
+            last_modified: Server-generated modification timestamp.
+            idempotency_key: Normalized request key scoped to product creation.
+
+        Returns:
+            The created product and whether the result was replayed.
+
+        Raises:
+            CategoryNotFoundError: If the referenced category does not exist.
+            IdempotencyKeyReuseError: If the key belongs to another payload.
+            PersistenceUnavailableError: If the transaction cannot complete.
+        """
         product_id = str(uuid4())
         payload_hash = canonical_request_hash(request)
         operation_scope = "POST:/admin/products"
@@ -135,6 +179,25 @@ class ProductRepository:
         last_modified: datetime,
         idempotency_key: str,
     ) -> tuple[Product, bool]:
+        """Update a product only when its submitted version is current.
+
+        Args:
+            product_id: Identifier of the product to update.
+            request: Product values and version observed by the Admin.
+            stock_status: Recalculated status for the submitted quantity.
+            last_modified: Server-generated modification timestamp.
+            idempotency_key: Normalized request key scoped to this product.
+
+        Returns:
+            The updated product and whether the result was replayed.
+
+        Raises:
+            ProductNotFoundError: If the target was deleted before the update.
+            ProductVersionConflictError: If the submitted version is stale.
+            CategoryNotFoundError: If the referenced category does not exist.
+            IdempotencyKeyReuseError: If the key belongs to another payload.
+            PersistenceUnavailableError: If the transaction cannot complete.
+        """
         payload_hash = canonical_request_hash(request)
         operation_scope = f"PUT:/admin/products/{product_id}"
         with database_connection(self.settings, "update_product") as connection:
@@ -210,6 +273,19 @@ class ProductRepository:
         request: ProductUpdateRequest,
         idempotency_key: str,
     ) -> Product | None:
+        """Check whether an identical product update already has a response.
+
+        Args:
+            product_id: Product route identifier used for idempotency scope.
+            request: Submitted update body.
+            idempotency_key: Caller-provided key for the update request.
+
+        Returns:
+            The original product response, or ``None`` when not previously used.
+
+        Raises:
+            IdempotencyKeyReuseError: If the key is bound to another payload.
+        """
         with database_connection(
             self.settings, "get_idempotent_product_update"
         ) as connection:
@@ -224,6 +300,15 @@ class ProductRepository:
         return Product.model_validate_json(response_body)
 
     def delete_product(self, product_id: str) -> None:
+        """Permanently delete one product.
+
+        Args:
+            product_id: Identifier of the product to remove.
+
+        Raises:
+            ProductNotFoundError: If the product no longer exists.
+            PersistenceUnavailableError: If the deletion cannot be committed.
+        """
         with database_connection(self.settings, "delete_product") as connection:
             with transaction(connection):
                 result = connection.execute(
