@@ -98,9 +98,14 @@ paths:
       summary: List the complete Admin inventory
       description: >
         Includes expired products and their computed expiration state.
-        Requirements: REQ-F-025–REQ-F-026, REQ-F-041, REQ-NF-003, REQ-NF-009.
+        Optional expiringWithinDays filters to non-expired products expiring
+        within the inclusive configured-timezone calendar-day window.
+        Requirements: REQ-F-025–REQ-F-026, REQ-F-041, REQ-F-043,
+        REQ-NF-003, REQ-NF-009. See spec/addendum-001-expiring-soon.md.
       security:
         - AdminBearer: []
+      parameters:
+        - $ref: '#/components/parameters/ExpiringWithinDays'
       responses:
         '200':
           description: Complete inventory.
@@ -108,6 +113,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProductCollection'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/AuthenticationRequired'
         '403':
@@ -459,6 +466,19 @@ components:
       schema:
         type: string
         format: uuid
+    ExpiringWithinDays:
+      name: expiringWithinDays
+      in: query
+      required: false
+      description: >
+        Return only non-expired products with an expiration date from today
+        through this many calendar days ahead in system_timezone.
+        REQ-F-043; see spec/addendum-001-expiring-soon.md.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 365
+      example: 3
   responses:
     ValidationError:
       description: Request validation failed; no data was written.
@@ -639,6 +659,7 @@ components:
         - expirationDate
         - stockStatus
         - expired
+        - daysUntilExpiration
         - version
         - lastModified
       properties:
@@ -688,6 +709,15 @@ components:
             true from 00:00 of the calendar day after expirationDate, using the
             human-approved system calendar timezone.
           example: false
+        daysUntilExpiration:
+          type: integer
+          nullable: true
+          readOnly: true
+          description: >
+            REQ-F-043. Calendar days from today in system_timezone to
+            expirationDate; null without an expiration date, zero on that date,
+            and negative after it. Admin representation only.
+          example: 3
         version:
           type: integer
           minimum: 1
