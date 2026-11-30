@@ -94,10 +94,16 @@ def test_live_openapi_matches_paths_operations_and_request_contract(
     live = client.get("/openapi.json").json()
     expected_paths = api_contract["paths"]
     live_paths = live["paths"]
-    assert set(live_paths) == set(expected_paths)
+    ui_paths = {"/", "/ui"}
+    live_rest_paths = {
+        path: path_item
+        for path, path_item in live_paths.items()
+        if path not in ui_paths
+    }
+    assert set(live_rest_paths) == set(expected_paths)
 
     for path, contract_path_item in expected_paths.items():
-        live_path_item = live_paths[path]
+        live_path_item = live_rest_paths[path]
         expected_methods = {
             method
             for method in contract_path_item

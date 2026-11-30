@@ -541,6 +541,7 @@ Scenario: Product modification timestamp reflects successful updates only
 | REQ-F-041 | Admin inventory UI and APIs require authenticated Admin authorization. | Guest is denied Admin inventory access | SPEC-005, FEATURE-005, VERIFICATION-003 | TEST-005 |  | `listInventoryProducts`, `createProduct`, `getInventoryProduct`, `updateProduct`, `deleteProduct`, `listAdminCategories`, `createCategory`, `deleteCategory` |
 | REQ-F-042 | Successful product changes store system-generated Last Modified metadata. | Last Modified changes only after success | SPEC-001, FEATURE-001, VERIFICATION-001 | TEST-001 |  | `createProduct`, `updateProduct`, `getInventoryProduct`, `listInventoryProducts` |
 | REQ-F-043 | Admin can filter products by an inclusive upcoming-expiration window and read computed remaining days. | Admin filters inventory by an inclusive expiration window | ADDENDUM-001 | TEST-008 |  | `listInventoryProducts`, `getInventoryProduct`, `createProduct`, `updateProduct` |
+| REQ-F-044 | Guests can browse the public catalog and Admins can manage inventory through a static single-page interface backed only by the existing REST API. | Guest and Admin use the static web interface | ADDENDUM-002 | TEST-009 |  | `GET /`, `GET /ui` |
 | REQ-NF-001 | Public Catalog and filter responses complete within 2 seconds under normal conditions. | N/A | SPEC-004, FEATURE-004, VERIFICATION-002 | TEST-004 |  | `listCatalogProducts` |
 | REQ-NF-002 | Quantity and Stock Status are persisted as one consistent update. | Product changes from Available to Running Low | SPEC-001, SPEC-002, FEATURE-002, VERIFICATION-001 | TEST-002 |  | `updateProduct` |
 | REQ-NF-003 | Confirmed product changes survive refresh or reconnection. | N/A | SPEC-006, FEATURE-006, VERIFICATION-003 | TEST-006 |  | `createProduct`, `updateProduct`, `getInventoryProduct`, `listInventoryProducts` |
@@ -561,3 +562,7 @@ The following are API-level representation and verification clarifications in `s
 - **Stable catalog pagination:** `snapshotToken` is returned by catalog listing and carried through page navigation so one retrieval remains stable, implementing REQ-NF-008.
 - **Calendar and name collation configuration:** expiration uses a human-approved system timezone for the REQ-F-014 midnight boundary; alphabetical product-name sorting uses a human-approved collation/locale for REQ-F-039. These configuration choices must be confirmed before implementation.
 - **Controlled requirement addition:** REQ-F-043 is defined by [Addendum 001](./addendum-001-expiring-soon.md), with acceptance coverage in TEST-008. The Guest catalog representation and REQ-F-027 exclusions remain unchanged.
+
+## Controlled UI Requirement Addendum
+
+REQ-F-044 is defined by [Addendum 002](./addendum-002-web-ui.md), with acceptance coverage in TEST-009. The static interface uses the existing REST API and preserves the REQ-F-027 exclusions.

@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import sqlite3
 from contextlib import asynccontextmanager
+from pathlib import Path
 from time import perf_counter
 from typing import Any, AsyncGenerator
 from uuid import uuid4
@@ -10,7 +11,7 @@ from uuid import uuid4
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.openapi.utils import get_openapi
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from src.api.routes_admin import router as admin_router
@@ -42,6 +43,7 @@ def _validation_field(location: tuple[Any, ...]) -> str:
 def create_app(settings: Settings | None = None) -> FastAPI:
     app_settings = settings or Settings()
     configure_logger()
+    ui_file = Path(__file__).resolve().parents[1] / "static" / "index.html"
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
@@ -59,6 +61,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = app_settings
     app.include_router(catalog_router)
     app.include_router(admin_router)
+
+    @app.get("/", include_in_schema=False)
+    @app.get("/ui", include_in_schema=False)
+    async def serve_web_ui() -> FileResponse:
+        return FileResponse(
+            ui_file,
+            media_type="text/html; charset=utf-8",
+        )
 
     def contract_openapi() -> dict[str, Any]:
         if app.openapi_schema is not None:
@@ -334,3 +344,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 app = create_app()
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("src.main:app", host="127.0.0.1", port=8000, reload=True)
