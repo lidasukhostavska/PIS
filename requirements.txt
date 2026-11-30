@@ -5,3 +5,5 @@ pytest
 httpx
 openapi-core
 pyyaml
+# Test-only clock control for deterministic expiration-boundary tests.
+time-machine
