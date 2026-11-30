@@ -111,13 +111,6 @@ def test_live_openapi_matches_paths_operations_and_request_contract(
             live_operation = live_path_item[method]
             assert live_operation["operationId"] == expected_operation["operationId"]
             expected_responses = expected_operation["responses"]
-            if path == "/admin/products" and method == "get":
-                # REQ-F-043 is covered by TEST-008 and intentionally remains Red here.
-                expected_responses = {
-                    status: response
-                    for status, response in expected_responses.items()
-                    if status != "400"
-                }
             assert set(live_operation["responses"]) == set(expected_responses)
 
             expected_parameters = _all_parameters(
@@ -125,8 +118,6 @@ def test_live_openapi_matches_paths_operations_and_request_contract(
                 contract_path_item,
                 expected_operation,
             )
-            if path == "/admin/products" and method == "get":
-                expected_parameters.pop(("expiringWithinDays", "query"), None)
             live_parameters = _all_parameters(
                 live,
                 live_path_item,
@@ -192,6 +183,35 @@ def test_live_openapi_matches_paths_operations_and_request_contract(
             live_error["properties"][property_name],
         )
 
+    expected_product = api_contract["components"]["schemas"]["Product"]
+    live_product = live["components"]["schemas"]["Product"]
+    assert "daysUntilExpiration" in expected_product["required"]
+    assert "daysUntilExpiration" in live_product["required"]
+    expected_days = expected_product["properties"]["daysUntilExpiration"]
+    live_days = live_product["properties"]["daysUntilExpiration"]
+    _assert_schema_compatibility(
+        api_contract,
+        live,
+        expected_days,
+        live_days,
+    )
+    assert expected_days["readOnly"] is True
+    assert live_days["readOnly"] is True
+    assert expected_days["nullable"] is True
+    assert (
+        live_days.get("nullable") is True
+        or any(
+            alternative.get("type") == "null"
+            for alternative in live_days.get("anyOf", [])
+        )
+    )
+    expected_catalog_product = api_contract["components"]["schemas"][
+        "CatalogProduct"
+    ]
+    live_catalog_product = live["components"]["schemas"]["CatalogProduct"]
+    assert "daysUntilExpiration" not in expected_catalog_product["properties"]
+    assert "daysUntilExpiration" not in live_catalog_product["properties"]
+
 
 @pytest.fixture
 def log_file_window():
@@ -252,6 +272,18 @@ def test_crud_errors_and_catalog_actions_write_safe_structured_logs(
 
     catalog = client.get("/catalog/products", params={"search": "log"})
     assert catalog.status_code == 200, catalog.text
+    expiring_soon = client.get(
+        "/admin/products",
+        params={"expiringWithinDays": 3},
+        headers=admin_headers,
+    )
+    assert expiring_soon.status_code == 200, expiring_soon.text
+    invalid_expiring_filter = client.get(
+        "/admin/products",
+        params={"expiringWithinDays": -1},
+        headers=admin_headers,
+    )
+    assert invalid_expiring_filter.status_code == 400, invalid_expiring_filter.text
     denied = client.get("/admin/products")
     assert denied.status_code == 401, denied.text
     invalid = client.get("/catalog/products", params={"pageSize": 21})
@@ -320,11 +352,27 @@ def test_crud_errors_and_catalog_actions_write_safe_structured_logs(
         "product_deleted",
         "category_deleted",
         "catalog_query",
+        "inventory_expiring_soon_filter",
         "authorization_denial",
         "validation_failure",
         "optimistic_lock_conflict",
         "persistence_error",
     } <= events
+    expiring_filter_log = next(
+        record
+        for record in records
+        if record["event"] == "inventory_expiring_soon_filter"
+    )
+    assert expiring_filter_log["metadata"]["expiring_within_days"] == 3
+    assert expiring_filter_log["metadata"]["filter_names"] == [
+        "expiringWithinDays"
+    ]
+    assert any(
+        record["event"] == "validation_failure"
+        and "expiringWithinDays"
+        in record["metadata"].get("validation_fields", [])
+        for record in records
+    )
     assert any(
         record["event"] == "request_started"
         and record["metadata"].get("method") == "GET"

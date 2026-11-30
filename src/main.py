@@ -172,6 +172,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def handle_request_validation_error(
         request: Request, exception: RequestValidationError
     ) -> JSONResponse:
+        validation_fields = [
+            field
+            for field in (
+                _validation_field(tuple(issue.get("loc", ())))
+                for issue in exception.errors()
+            )
+            if field
+        ]
         errors = [
             ValidationErrorItem(
                 field=_validation_field(tuple(issue.get("loc", ()))),
@@ -189,6 +197,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             path=request.url.path,
             status_code=400,
             error_count=len(errors),
+            validation_fields=validation_fields,
         )
         return _error_response(
             build_api_error(

@@ -40,10 +40,31 @@ class ProductService:
         self.settings = settings or Settings()
         self._timezone = ZoneInfo(self.settings.system_timezone)
 
-    def list_products(self) -> list[Product]:
+    def list_products(
+        self,
+        expiring_within_days: int | None = None,
+    ) -> list[Product]:
+        now = datetime.now(self._timezone)
+        expiration_date_range = None
+        if expiring_within_days is not None:
+            today = now.date()
+            expiration_date_range = (
+                today,
+                today + timedelta(days=expiring_within_days),
+            )
+            log_event(
+                logging.INFO,
+                "inventory_expiring_soon_filter",
+                component="product_service",
+                operation="list_inventory_products",
+                expiring_within_days=expiring_within_days,
+                filter_names=["expiringWithinDays"],
+            )
         return [
-            self._with_expiration(product)
-            for product in self.repository.list_products()
+            self._with_expiration(product, now=now)
+            for product in self.repository.list_products(
+                expiration_date_range=expiration_date_range
+            )
         ]
 
     def get_product(self, product_id: str) -> Product:
@@ -63,13 +84,11 @@ class ProductService:
             update={"name": normalized_name}
         )
         stock_status = self._stock_status(request.quantity_in_stock)
-        expired = self._is_expired(request.expiration_date)
         try:
             product, replayed = self.repository.create_product(
                 normalized_request,
                 stock_status,
                 datetime.now(timezone.utc),
-                expired,
                 key,
             )
         except IdempotencyKeyReuseError:
@@ -79,7 +98,7 @@ class ProductService:
             raise category_not_found() from None
         if replayed:
             self._log_idempotency("create_product", "idempotency_replay", product)
-            return product
+            return self._with_expiration(product)
         self._log_stock_recalculation(product)
         log_event(
             logging.INFO,
@@ -118,14 +137,13 @@ class ProductService:
                 "idempotency_replay",
                 replay,
             )
-            return replay
+            return self._with_expiration(replay)
         try:
             current = self.repository.get_product(product_id)
         except ProductNotFoundError:
             raise product_not_found() from None
 
         stock_status = self._stock_status(request.quantity_in_stock)
-        expired = self._is_expired(request.expiration_date)
         last_modified = max(
             datetime.now(timezone.utc),
             current.last_modified.astimezone(timezone.utc)
@@ -137,7 +155,6 @@ class ProductService:
                 normalized_request,
                 stock_status,
                 last_modified,
-                expired,
                 key,
             )
         except IdempotencyKeyReuseError:
@@ -146,9 +163,9 @@ class ProductService:
                 "idempotency_conflict",
                 product_id=product_id,
             )
-            raise self._idempotency_conflict() from None
+            raise idempotency_key_reuse() from None
         except ProductNotFoundError:
-            raise self._product_not_found() from None
+            raise product_not_found() from None
         except ProductVersionConflictError:
             log_event(
                 logging.WARNING,
@@ -167,7 +184,7 @@ class ProductService:
                 "idempotency_replay",
                 updated,
             )
-            return updated
+            return self._with_expiration(updated)
         self._log_stock_recalculation(updated, current.stock_status)
         log_event(
             logging.INFO,
@@ -177,7 +194,7 @@ class ProductService:
             product_id=str(updated.id),
             version=updated.version,
         )
-        return updated
+        return self._with_expiration(updated)
 
     def delete_product(self, product_id: str) -> None:
         try:
@@ -210,14 +227,39 @@ class ProductService:
             return StockStatus.RUNNING_LOW
         return StockStatus.AVAILABLE
 
-    def _with_expiration(self, product: Product) -> Product:
-        expired = self._is_expired(product.expiration_date)
-        return product.model_copy(update={"expired": expired})
+    def _with_expiration(
+        self,
+        product: Product,
+        *,
+        now: datetime | None = None,
+    ) -> Product:
+        current_time = now or datetime.now(self._timezone)
+        local_today = current_time.astimezone(self._timezone).date()
+        days_until_expiration = (
+            (product.expiration_date - local_today).days
+            if product.expiration_date is not None
+            else None
+        )
+        return product.model_copy(
+            update={
+                "expired": self._is_expired(
+                    product.expiration_date,
+                    now=current_time,
+                ),
+                "days_until_expiration": days_until_expiration,
+            }
+        )
 
-    def _is_expired(self, expiration_date: date | None) -> bool:
+    def _is_expired(
+        self,
+        expiration_date: date | None,
+        *,
+        now: datetime | None = None,
+    ) -> bool:
         return expiration_has_passed(
             expiration_date,
             self._timezone,
+            now=now,
         )
 
     def evaluate_expiration(self, product: Product) -> Product:

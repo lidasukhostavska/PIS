@@ -74,6 +74,10 @@ class Product(ApiSchema):
     expiration_date: date | None = Field(alias="expirationDate")
     stock_status: StockStatus = Field(alias="stockStatus")
     expired: bool
+    days_until_expiration: int | None = Field(
+        alias="daysUntilExpiration",
+        json_schema_extra={"readOnly": True},
+    )
     version: int = Field(ge=1)
     last_modified: datetime = Field(alias="lastModified")
 

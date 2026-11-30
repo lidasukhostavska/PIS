@@ -11,8 +11,12 @@ from src.core.exceptions import (
     ProductNotFoundError,
     ProductVersionConflictError,
 )
-from src.models.schemas import Product, ProductCreateRequest, ProductUpdateRequest
-from src.models.schemas import StockStatus
+from src.models.schemas import (
+    Product,
+    ProductCreateRequest,
+    ProductUpdateRequest,
+    StockStatus,
+)
 from src.repositories.database import database_connection, transaction
 from src.repositories.idempotency_repo import (
     canonical_request_hash,
@@ -31,10 +35,21 @@ class ProductRepository:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or Settings()
 
-    def list_products(self) -> list[Product]:
+    def list_products(
+        self,
+        *,
+        expiration_date_range: tuple[date, date] | None = None,
+    ) -> list[Product]:
         with database_connection(self.settings, "list_products") as connection:
+            query = self._product_select
+            parameters: tuple[str, ...] = ()
+            if expiration_date_range is not None:
+                start_date, end_date = expiration_date_range
+                query += " WHERE p.expiration_date BETWEEN ? AND ?"
+                parameters = (start_date.isoformat(), end_date.isoformat())
             rows = connection.execute(
-                f"{self._product_select} ORDER BY p.rowid"
+                f"{query} ORDER BY p.rowid",
+                parameters,
             ).fetchall()
             return [self._to_product(row) for row in rows]
 
@@ -53,7 +68,6 @@ class ProductRepository:
         request: ProductCreateRequest,
         stock_status: StockStatus,
         last_modified: datetime,
-        expired: bool,
         idempotency_key: str,
     ) -> tuple[Product, bool]:
         product_id = str(uuid4())
@@ -103,9 +117,7 @@ class ProductRepository:
                 ).fetchone()
                 if row is None:
                     raise RuntimeError("Inserted product could not be read.")
-                product = self._to_product(row).model_copy(
-                    update={"expired": expired}
-                )
+                product = self._to_product(row)
                 save_idempotent_response(
                     connection,
                     operation_scope,
@@ -121,7 +133,6 @@ class ProductRepository:
         request: ProductUpdateRequest,
         stock_status: StockStatus,
         last_modified: datetime,
-        expired: bool,
         idempotency_key: str,
     ) -> tuple[Product, bool]:
         payload_hash = canonical_request_hash(request)
@@ -183,9 +194,7 @@ class ProductRepository:
                 ).fetchone()
                 if row is None:
                     raise ProductNotFoundError
-                product = self._to_product(row).model_copy(
-                    update={"expired": expired}
-                )
+                product = self._to_product(row)
                 save_idempotent_response(
                     connection,
                     operation_scope,
@@ -239,6 +248,7 @@ class ProductRepository:
             ),
             stockStatus=StockStatus(row["stock_status"]),
             expired=False,
+            daysUntilExpiration=None,
             version=row["version"],
             lastModified=datetime.fromisoformat(row["last_modified"]),
         )

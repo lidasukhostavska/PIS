@@ -28,6 +28,8 @@ _SAFE_METADATA_KEYS = frozenset(
         "page_size",
         "total_items",
         "filter_names",
+        "expiring_within_days",
+        "validation_fields",
         "sort",
         "empty_state",
     }

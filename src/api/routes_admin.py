@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Path, Response, status
+from fastapi import APIRouter, Depends, Header, Path, Query, Response, status
 
 from src.api.dependencies import (
     get_category_service,
@@ -33,12 +33,18 @@ router = APIRouter(
     "/products",
     response_model=ProductCollection,
     operation_id="listInventoryProducts",
-    responses=error_responses(401, 403, 503),
+    responses=error_responses(400, 401, 403, 503),
 )
 def list_inventory_products(
+    expiring_within_days: int | None = Query(
+        default=None,
+        ge=0,
+        le=365,
+        alias="expiringWithinDays",
+    ),
     service: ProductService = Depends(get_product_service),
 ) -> ProductCollection:
-    items = service.list_products()
+    items = service.list_products(expiring_within_days)
     return ProductCollection(items=items, totalItems=len(items))
 
 
