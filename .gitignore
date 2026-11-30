@@ -3,3 +3,11 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 *.sqlite3
+
+# Sphinx build outputs
+docs/generated-api/
+docs/generated-api-single/_static/
+docs/generated-api-single/_sources/
+docs/generated-api-single/.doctrees/
+docs/generated-api-single/.buildinfo
+docs/generated-api-single/objects.inv
